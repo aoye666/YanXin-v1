@@ -27,5 +27,5 @@ test "基准：1000 条消息上下文组装 < 100ms" {
   println(
     "1000 条组装耗时：\{elapsed}ms，产出 \{output.messages.length()} 条，估算 \{output.tokens} tokens",
   )
-  assert_true(elapsed < 100L)
+  assert_true(elapsed < 100UL)
 }

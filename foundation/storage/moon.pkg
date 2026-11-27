@@ -12,7 +12,7 @@ import {
 } for "test"
 
 options(
-  "native-stub": [ "sqlite3.c", "bridge.c" ],
+  "native-stub": [ "sqlite3_fts5.c", "bridge.c" ],
 )
 
 supported_targets = "+native"
