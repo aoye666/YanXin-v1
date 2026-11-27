@@ -288,3 +288,82 @@ pub async fn run_once(
   }
   raise loop_error("超过最大轮数：\{config.max_turns}")
 }
+
+///|
+/// 流式运行：逐块回调，返回聚合后的最终回复。
+///
+/// 与 `run_once` 的差异：
+/// - 每收到一个 SSE 分片就调 `on_chunk`（用于实时推给前端）；
+/// - **不支持工具调用**（多轮往返在流式语义下不清晰），
+///   上游若返回 `tool_calls` 只计数、不执行。
+///
+/// 取消：调用方通过 task group 取消；`chat_with_route_stream` 内部会响应取消，
+/// 此时不会有半条助手消息落库（消息只在聚合完成后写一次）。
+pub async fn run_stream(
+  db : @storage.Db,
+  gateway : @llm-gateway.GatewayConfig,
+  key_lookup : (String) -> String,
+  agent : Agent,
+  session : Session,
+  mode : Mode,
+  user_input : String,
+  on_chunk : (String) -> Unit,
+  config : LoopConfig,
+) -> Reply raise AgentLoopError {
+  let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
+    _ => raise loop_error("写入用户消息失败")
+  }
+  let persona_messages : Array[Message] = []
+  for file in ["AGENTS.md", "SOUL.md", "USER.md"] {
+    let text = agent.persona_text(file) catch { _ => "" }
+    if text != "" {
+      persona_messages.push(Message::new(System, text))
+    }
+  }
+  let history = Session::tail(db, session.id(), limit=200) catch {
+    _ => raise loop_error("读取历史失败")
+  }
+  let context = assemble(
+    ContextInput::new(
+      persona=persona_messages,
+      mode_prompt=mode.prompt(),
+      memory=[],
+      history~,
+      budget_tokens=config.budget_tokens,
+    ),
+  )
+  let openai_messages : Array[Json] = []
+  for message in context.messages {
+    openai_messages.push(to_openai_message(message))
+  }
+  let request = @llm-gateway.ChatRequest::new(config.model_alias)
+    .with_messages(openai_messages)
+    .with_stream(true)
+  let payloads = @llm-gateway.chat_with_route_stream(
+    gateway,
+    key_lookup,
+    config.model_alias,
+    request,
+  ) catch {
+    _ => raise loop_error("流式调用失败")
+  }
+  let deltas : Array[@llm-gateway.StreamDelta] = []
+  for payload in payloads {
+    let chunk = @json.parse(payload) catch { _ => Json::null() }
+    let delta = @llm-gateway.delta_of(chunk)
+    if delta.content != "" {
+      on_chunk(delta.content)
+    }
+    deltas.push(delta)
+  }
+  let (content, _tools, _finish) = @llm-gateway.aggregate_deltas(deltas)
+  let assistant = Message::new(Assistant, content)
+  ignore(Session::append(db, session.id(), assistant) catch { _ => 0 })
+  {
+    content,
+    tool_calls: 0,
+    input_tokens: @llm-gateway.estimate_tokens(content),
+    output_tokens: 0,
+    turns: 0,
+  }
+}

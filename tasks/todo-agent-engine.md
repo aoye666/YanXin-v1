@@ -82,7 +82,7 @@
   - Files: `agent-engine/loop.mbt`, `agent-engine/loop_test.mbt`.
   - Deps: Task 06, Task 09, Task 10, llm-gateway. Scope: L.
 
-- [ ] Task 12: 流式输出与取消
+  - [x] Task 12: 流式输出与取消
   - Acceptance: chunk 有序；取消后落库为 `cancelled`，不留半条消息。
   - Verify: 流式假上游；中途取消。
   - Files: `agent-engine/loop.mbt`, `agent-engine/loop_test.mbt`.

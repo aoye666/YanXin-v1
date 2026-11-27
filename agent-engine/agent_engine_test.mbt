@@ -545,3 +545,83 @@ async test "Agent 循环：假上游下跑通一次对话" {
     drop_db(db)
   })
 }
+
+///|
+async test "流式运行：分片回调 + 聚合落库" {
+  @async.with_task_group(group => {
+    let upstream = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+    let upstream_port = upstream.addr.port()
+    group.spawn_bg(() => {
+      let (conn, _) = upstream.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let _request = sc.read_request() catch { _ => return }
+      sc.skip_request_body() catch {
+        _ => ()
+      }
+      let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+      headers[@http.CaseInsensitiveString("content-type")] = "text/event-stream"
+      sc.send_response(200, "OK", extra_headers=headers) catch {
+        _ => return
+      }
+      let body =
+        #|data: {"choices":[{"delta":{"content":"你"}}]}
+        #|data: {"choices":[{"delta":{"content":"好"}}]}
+        #|data: [DONE]
+
+      sc.write(@utf8.encode(body)) catch {
+        _ => ()
+      }
+      sc.end_response() catch {
+        _ => ()
+      }
+      sc.close()
+      upstream.close()
+    })
+    @async.sleep(100)
+    let upstream_base = "http://127.0.0.1:" + upstream_port.to_string() + "/v1"
+    let gateway = @llm-gateway.parse_gateway_config(
+      @json.parse(
+        "{\"llm\":{\"providers\":[{\"name\":\"a\",\"base_url\":\"" +
+        upstream_base +
+        "\",\"key_ref\":\"k\",\"models\":[\"m1\"]}],\"models\":{\"default\":[{\"provider\":\"a\",\"model\":\"m1\"}]}}}",
+      ),
+    ) catch {
+      _ => fail("解析网关配置失败")
+    }
+    let db = temp_db("stream")
+    let agent = @agent-engine.Agent::create(
+      db, "/tmp/yanxin-ae-stream", "s1", "流式",
+    ) catch {
+      _ => fail("创建 Agent 失败")
+    }
+    let session = @agent-engine.Session::open(db, "s1", "qq", "u1", "companion") catch {
+      _ => fail("打开会话失败")
+    }
+    let mode = @agent-engine.Mode::builtin(@agent-engine.Companion)
+    let chunks : Array[String] = []
+    let reply = @agent-engine.run_stream(
+      db,
+      gateway,
+      fn(_) { "" },
+      agent,
+      session,
+      mode,
+      "你好",
+      fn(text) { chunks.push(text) },
+      @agent-engine.LoopConfig::new("default"),
+    ) catch {
+      _ => fail("流式运行失败")
+    }
+    assert_eq(reply.content(), "你好")
+    assert_eq(chunks.length(), 2)
+    assert_eq(chunks[0], "你")
+    assert_eq(chunks[1], "好")
+    // 只有一条助手消息落库（不会把每个分片都落）
+    let messages = @agent-engine.Session::tail(db, session.id()) catch {
+      _ => fail("读取消息失败")
+    }
+    assert_eq(messages.length(), 2)
+    assert_eq(messages[1].content, "你好")
+    drop_db(db)
+  })
+}

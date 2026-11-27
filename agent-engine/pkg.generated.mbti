@@ -30,6 +30,8 @@ pub fn parse_tool_call(@json.Json) -> (String, String, @json.Json) raise AgentLo
 
 pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig) -> Reply raise AgentLoopError
 
+pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, String, (String) -> Unit, LoopConfig) -> Reply raise AgentLoopError
+
 pub fn truncate_tool_result(@json.Json, max_tokens~ : Int32) -> (@json.Json, Bool)
 
 // Errors
