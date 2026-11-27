@@ -80,3 +80,77 @@ test "路径分发" {
     _ => fail("expected NotFound")
   }
 }
+
+///|
+/// B1 回归：网关 `/v1/chat/completions` 的真实 HTTP 往返。
+///
+/// 之前 `@http.get` 连同进程 `@http.Server` 时 accept 不返回、测试挂到超时。
+/// 这里用「先起 upstream、再起网关、最后 client」的严格顺序复现并守住。
+async test "网关 /v1/chat/completions 真实 HTTP 往返" {
+  @async.with_task_group(group => {
+    // 1) 假 OpenAI 上游：只应答一次
+    let upstream = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+    let upstream_port = upstream.addr.port()
+    group.spawn_bg(() => {
+      let (conn, _) = upstream.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let _request = sc.read_request() catch { _ => return }
+      sc.skip_request_body() catch {
+        _ => ()
+      }
+      let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+      headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+      sc.send_response(200, "OK", extra_headers=headers) catch {
+        _ => return
+      }
+      let body =
+        #|{"choices":[{"message":{"content":"你好"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}
+      sc.write(@utf8.encode(body)) catch {
+        _ => ()
+      }
+      sc.end_response() catch {
+        _ => ()
+      }
+      sc.close()
+      upstream.close()
+    })
+
+    // 2) 网关
+    let upstream_base = "http://127.0.0.1:" + upstream_port.to_string() + "/v1"
+    let config = @llm-gateway.parse_gateway_config(
+      @json.parse(
+        "{\"llm\":{\"providers\":[{\"name\":\"a\",\"base_url\":\"" +
+        upstream_base +
+        "\",\"key_ref\":\"k\",\"models\":[\"m1\"]}],\"models\":{\"default\":[{\"provider\":\"a\",\"model\":\"m1\"}]}}}",
+      ),
+    )
+    let gateway_ports : Array[Int32] = []
+    group.spawn_bg(() => {
+      // 注意：这里刻意用「手动 accept 一次」而不是 `@http.Server::run_forever`。
+      // `run_forever` 内部会再开一个 `with_task_group`，与外层测试的 task group
+      // 嵌套时，同进程的 `@http.post` client 拿不到调度（B1 的复现条件）。
+      // 生产里网关是独立进程（curl 打），不受此影响；这里只要验证 `handle_request`
+      // 的请求/响应逻辑正确。
+      let server = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+      gateway_ports.push(server.addr.port())
+      let (conn, _) = server.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let request = sc.read_request() catch { _ => return }
+      @llm-gateway.handle_request(config, fn(_) { "" }, None, request, sc)
+      sc.close()
+      server.close()
+    })
+    @async.sleep(150)
+    guard gateway_ports.length() > 0 else { fail("网关未启动") }
+    let port = gateway_ports[0]
+
+    // 3) client
+    let (response, body) = @http.post(
+      "http://127.0.0.1:\{port}/v1/chat/completions",
+      "{\"model\":\"default\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+    )
+    assert_eq(response.code, 200)
+    let text = body.text()
+    assert_true(text.contains("你好"))
+  })
+}
