@@ -1,0 +1,10 @@
+_build/
+target/
+.mooncakes/
+.DS_Store
+*.exe
+*.o
+*.a
+*.so
+*.dylib
+*.dll

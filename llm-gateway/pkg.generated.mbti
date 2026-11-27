@@ -1,0 +1,172 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/llm-gateway"
+
+import {
+  "aoye/yanxin/foundation/storage",
+  "moonbitlang/async/http",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn aggregate_deltas(Array[StreamDelta]) -> (String, String, String)
+
+pub fn backoff_ms(Int32, Int32, cap? : Int32) -> Int32
+
+pub fn build_chat_body(ChatRequest, String) -> @json.Json
+
+pub async fn chat_once(String, String, ChatRequest, String, timeout_ms? : Int32) -> ChatResult raise LlmError
+
+pub fn chat_payload(ChatResult, String) -> @json.Json
+
+pub async fn chat_stream(String, String, ChatRequest, String, timeout_ms? : Int32) -> Array[String] raise LlmError
+
+pub async fn chat_with_route(GatewayConfig, (String) -> String, String, ChatRequest) -> ChatResult raise LlmError
+
+pub async fn chat_with_route_stream(GatewayConfig, (String) -> String, String, ChatRequest) -> Array[String] raise LlmError
+
+pub fn classify_path(String) -> RouteKind
+
+pub fn delta_of(@json.Json) -> StreamDelta
+
+pub fn error_from_status(Int32, String, retry_after_ms? : Int32) -> LlmError
+
+pub fn estimate_tokens(String) -> Int32
+
+pub fn find_provider(GatewayConfig, String) -> ProviderConfig raise LlmError
+
+pub async fn handle_request(GatewayConfig, (String) -> String, @storage.Db?, @http.Request, @http.ServerConnection) -> Unit
+
+pub fn is_retryable_status(Int32) -> Bool
+
+pub fn models_payload(GatewayConfig) -> @json.Json
+
+pub fn parse_chat_request(@json.Json) -> (String, Array[@json.Json], Array[@json.Json], Bool) raise LlmError
+
+pub fn parse_chat_response(@json.Json, String) -> ChatResult raise LlmError
+
+pub fn parse_gateway_config(@json.Json) -> GatewayConfig raise GatewayConfigError
+
+pub fn parse_sse_body(String) -> Array[String]
+
+pub fn parse_sse_line(String) -> String?
+
+pub fn read_usage(@json.Json, String, String) -> (Int32, Int32, Bool)
+
+pub fn record_usage(@storage.Db, UsageRecord) -> Unit raise @storage.SqliteError
+
+pub fn resolve_route(GatewayConfig, String) -> Route raise RouteError
+
+pub fn stream_sse(Array[String], String) -> String
+
+pub fn summarize_usage(@storage.Db, where_clause? : String) -> (Int64, Int64, Int64) raise @storage.SqliteError
+
+pub fn usage_migration() -> @storage.Migration
+
+pub fn validate_references(GatewayConfig) -> Unit raise GatewayConfigError
+
+// Errors
+pub(all) suberror GatewayConfigError {
+  GatewayConfigError(path~ : String, detail~ : String)
+}
+
+pub(all) suberror LlmError {
+  Auth(message~ : String)
+  RateLimit(message~ : String, retry_after_ms~ : Int32)
+  Upstream(message~ : String, status~ : Int32, retryable~ : Bool)
+  NoAdapter(model~ : String)
+  Timeout(message~ : String)
+  BadRequest(message~ : String)
+}
+pub fn LlmError::error_code(Self) -> String
+pub fn LlmError::message(Self) -> String
+pub fn LlmError::retryable(Self) -> Bool
+
+pub(all) suberror RouteError {
+  RouteError(message~ : String)
+}
+
+// Types and methods
+pub(all) struct ChatRequest {
+  model : String
+  messages : Array[@json.Json]
+  tools : Array[@json.Json]
+  temperature : Double?
+  max_tokens : Int32?
+  stream : Bool
+}
+pub fn ChatRequest::new(String) -> Self
+pub fn ChatRequest::with_messages(Self, Array[@json.Json]) -> Self
+pub fn ChatRequest::with_stream(Self, Bool) -> Self
+pub fn ChatRequest::with_tools(Self, Array[@json.Json]) -> Self
+
+pub(all) struct ChatResult {
+  content : String
+  tool_calls : Array[@json.Json]
+  finish_reason : String
+  input_tokens : Int32
+  output_tokens : Int32
+  estimated_tokens : Bool
+}
+pub fn ChatResult::new(String) -> Self
+
+pub struct GatewayConfig {
+  providers : Array[ProviderConfig]
+  aliases : Array[ModelAlias]
+  governance : Governance
+  listen_host : String
+  listen_port : Int32
+}
+
+pub struct Governance {
+  max_attempts : Int32
+  timeout_ms : Int32
+  max_concurrency : Int32
+  retry_base_ms : Int32
+}
+
+pub struct ModelAlias {
+  alias_name : String
+  candidates : Array[(String, String)]
+}
+
+pub struct ProviderConfig {
+  name : String
+  base_url : String
+  key_ref : String
+  models : Array[String]
+}
+
+pub struct Route {
+  alias_name : String
+  candidates : Array[(String, String)]
+}
+
+pub(all) enum RouteKind {
+  Models
+  ChatCompletions
+  Embeddings
+  NotFound(String)
+}
+
+pub struct StreamDelta {
+  content : String
+  tool_call_json : String
+  finish_reason : String
+}
+
+pub(all) struct UsageRecord {
+  at_ms : Int64
+  agent_id : String
+  task_id : String
+  provider : String
+  model : String
+  input_tokens : Int32
+  output_tokens : Int32
+  duration_ms : Int32
+  status : String
+  error_code : String
+}
+
+// Type aliases
+
+// Traits

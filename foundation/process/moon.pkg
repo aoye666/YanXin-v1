@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/process" @proc,
+}
+
+import {
+  "moonbitlang/async",
+} for "test"

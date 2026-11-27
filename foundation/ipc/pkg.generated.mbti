@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/ipc"
+
+import {
+  "moonbitlang/async/socket",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const MAX_MESSAGE_BYTES : Int32 = 8_388_608
+
+pub fn decode(StringView) -> Message?
+
+pub fn encode_event(String, @json.Json) -> String
+
+pub fn encode_request(Int32, String, @json.Json) -> String
+
+pub fn encode_response(Int32, @json.Json, error? : String) -> String
+
+pub fn ipc_error(String) -> IpcError
+
+pub fn within_limit(StringView) -> Bool
+
+// Errors
+pub(all) suberror IpcError {
+  IpcError(message~ : String)
+}
+
+// Types and methods
+pub struct IpcClient {
+  conn : @socket.Tcp
+}
+pub fn IpcClient::close(Self) -> Unit
+pub async fn IpcClient::connect(Int32) -> Self raise IpcError
+pub async fn IpcClient::next_event(Self, timeout_ms? : Int32) -> (String, @json.Json)?
+pub async fn IpcClient::request(Self, Int32, String, @json.Json, timeout_ms? : Int32) -> @json.Json
+
+pub struct IpcConn {
+  conn : @socket.Tcp
+}
+
+pub struct IpcServer {
+  server : @socket.TcpServer
+  conns : Array[IpcConn]
+}
+pub async fn IpcServer::broadcast(Self, String, @json.Json) -> Unit
+pub fn IpcServer::close(Self) -> Unit
+pub fn IpcServer::connection_count(Self) -> Int32
+pub fn IpcServer::port(Self) -> Int32
+pub async fn IpcServer::serve_forever(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub async fn IpcServer::serve_once(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub async fn IpcServer::start(port? : Int32) -> Self raise IpcError
+
+pub(all) enum Message {
+  Request(id~ : Int32, method_name~ : String, params~ : @json.Json)
+  Response(id~ : Int32, result~ : @json.Json, error~ : String)
+  Event(event~ : String, data~ : @json.Json)
+}
+
+// Type aliases
+
+// Traits

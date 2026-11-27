@@ -1,0 +1,98 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/log"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn default_log_level() -> LogLevel
+
+pub fn redact_json(@json.Json) -> @json.Json
+
+pub fn redact_text(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct FileSink {
+  dir : String
+  base_name : String
+  max_bytes : Int32
+  mut current_path : String
+  mut current_day : UInt64
+  mut current_size : Int32
+  mut seq : Int32
+}
+pub fn FileSink::current_path(Self) -> String
+pub fn FileSink::new(String, String, max_bytes? : Int32) -> Self
+pub async fn FileSink::write(Self, String) -> Unit
+
+pub(all) enum LogLevel {
+  Trace
+  Debug
+  Info
+  Warn
+  Error
+  Fatal
+}
+pub fn LogLevel::parse(String) -> Self?
+pub fn LogLevel::priority(Self) -> Int32
+pub fn LogLevel::to_string(Self) -> String
+
+pub struct LogRecord {
+  timestamp : String
+  level : LogLevel
+  process : String
+  pid : Int32?
+  agent_id : String
+  task_id : String
+  session_id : String
+  trace_id : String
+  span_id : String
+  plugin_id : String
+  module_name : String
+  category : String
+  event : String
+  message : String
+  error_code : String
+  duration_ms : Int64?
+  metadata : @json.Json
+}
+pub fn LogRecord::new(level~ : LogLevel, module_name~ : String, message~ : String, category? : String, process? : String, pid? : Int32?, agent_id? : String, task_id? : String, session_id? : String, trace_id? : String, span_id? : String, plugin_id? : String, event? : String, error_code? : String, duration_ms? : Int64?, metadata? : @json.Json) -> Self
+pub fn LogRecord::to_json(Self) -> @json.Json
+pub fn LogRecord::to_jsonl(Self) -> String
+
+pub(all) enum LogSink {
+  Console
+  Memory(MemorySink)
+  File(FileSink)
+}
+
+pub struct Logger {
+  name : String
+  mut level : LogLevel
+  module_levels : Map[String, LogLevel]
+  sink : LogSink
+}
+pub async fn Logger::debug(Self, String, String) -> Unit
+pub async fn Logger::error(Self, String, String) -> Unit
+pub async fn Logger::fatal(Self, String, String) -> Unit
+pub async fn Logger::info(Self, String, String) -> Unit
+pub async fn Logger::log(Self, LogLevel, String, String, category? : String, event? : String, metadata? : @json.Json) -> Unit
+pub fn Logger::new(String, sink? : LogSink) -> Self
+pub fn Logger::set_level(Self, LogLevel) -> Unit
+pub fn Logger::set_module_level(Self, String, LogLevel) -> Unit
+pub async fn Logger::trace(Self, String, String) -> Unit
+pub async fn Logger::warn(Self, String, String) -> Unit
+pub async fn Logger::write(Self, LogRecord) -> Unit
+
+pub struct MemorySink {
+  lines : Array[String]
+}
+pub fn MemorySink::lines(Self) -> Array[String]
+pub fn MemorySink::new() -> Self
+
+// Type aliases
+
+// Traits

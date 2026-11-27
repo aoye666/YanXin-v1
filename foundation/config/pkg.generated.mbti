@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/config"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn load_yaml_file(String) -> @json.Json raise ConfigError
+
+pub fn merge(@json.Json, @json.Json) -> @json.Json
+
+pub fn parse_yaml(String, source? : String) -> @json.Json raise ConfigError
+
+pub fn validate(@json.Json, Schema, path? : String) -> Unit raise ConfigError
+
+// Errors
+pub(all) suberror ConfigError {
+  ConfigError(path~ : String, detail~ : String)
+}
+
+// Types and methods
+pub(all) enum Schema {
+  String
+  Int
+  Bool
+  Array(Schema)
+  Object(Map[String, Schema])
+  Optional(Schema)
+}
+
+// Type aliases
+
+// Traits

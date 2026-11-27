@@ -1,0 +1,79 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/storage"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn backup_data_dir(String, String) -> BackupInfo
+
+pub fn current_version(Db) -> Int32 raise SqliteError
+
+pub fn migrate(Db, Array[Migration]) -> Unit raise SqliteError
+
+pub async fn restore_data_dir(String, String) -> Unit
+
+pub fn sqlite_column_count(SqliteStmt) -> Int32
+
+pub fn sqlite_column_double(SqliteStmt, Int32) -> Double
+
+pub fn sqlite_column_type(SqliteStmt, Int32) -> Int32
+
+pub fn sqlite_error(String) -> SqliteError
+
+// Errors
+pub suberror BackupError {
+  BackupError(message~ : String)
+}
+
+pub(all) suberror SqliteError {
+  SqliteError(message~ : String)
+}
+
+// Types and methods
+pub struct BackupInfo {
+  source : String
+  backup_dir : String
+  created_at : String
+}
+
+pub struct Db {
+  handle : SqliteDb
+  mut closed : Bool
+}
+pub fn Db::begin(Self) -> Unit raise SqliteError
+pub fn Db::changes(Self) -> Int32
+pub fn Db::close(Self) -> Unit
+pub fn Db::commit(Self) -> Unit raise SqliteError
+pub fn Db::exec(Self, String) -> Unit raise SqliteError
+pub fn Db::last_insert_rowid(Self) -> Int64
+pub fn Db::open(String) -> Self raise SqliteError
+pub fn Db::query_int(Self, String) -> Int64? raise SqliteError
+pub fn Db::query_row(Self, String) -> Row? raise SqliteError
+pub fn Db::query_text(Self, String) -> String? raise SqliteError
+pub fn Db::rollback(Self) -> Unit raise SqliteError
+
+pub struct Migration {
+  version : Int32
+  name : String
+  sql : String
+}
+pub fn Migration::new(Int32, String, String) -> Self
+
+pub struct Row {
+  values : Array[@json.Json]
+}
+pub fn Row::get_int(Self, Int32) -> Int64
+pub fn Row::get_text(Self, Int32) -> String
+pub fn Row::is_null(Self, Int32) -> Bool
+
+#external
+pub type SqliteDb
+
+#external
+pub type SqliteStmt
+
+// Type aliases
+
+// Traits

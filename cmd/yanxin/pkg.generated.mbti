@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/cmd/yanxin"
+
+import {
+  "aoye/yanxin/foundation/process",
+}
+
+// Values
+pub async fn command_gateway(Array[String]) -> Unit
+
+pub async fn load_services(String) -> Array[@process.ServiceSpec]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

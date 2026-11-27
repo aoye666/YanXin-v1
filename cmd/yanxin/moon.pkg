@@ -1,0 +1,19 @@
+import {
+  "aoye/yanxin/foundation/config",
+  "aoye/yanxin/foundation/platform",
+  "aoye/yanxin/foundation/process",
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "moonbitlang/async/signal",
+  "moonbitlang/async/socket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "+native"

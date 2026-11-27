@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/platform"
+
+// Values
+pub fn agent_config_file(DataDirs, String) -> String
+
+pub fn agent_dir(DataDirs, String) -> String
+
+pub async fn check_layout(DataDirs) -> Array[String]
+
+pub fn data_dirs(String) -> DataDirs
+
+pub fn default_data_dir() -> String
+
+pub async fn ensure_layout(DataDirs) -> Unit
+
+pub fn join(Array[String]) -> String
+
+pub fn socket_path(DataDirs, String) -> String
+
+// Errors
+
+// Types and methods
+pub struct DataDirs {
+  root : String
+  config_file : String
+  agents_dir : String
+  data_dir : String
+  db_file : String
+  plugins_dir : String
+  logs_dir : String
+  backups_dir : String
+  run_dir : String
+}
+
+// Type aliases
+
+// Traits
