@@ -24,22 +24,22 @@
 
 ## Phase 2: 进程与 RPC
 
-- [ ] Task 04: sidecar spawn / 停止 / 等待
+  - [x] Task 04: sidecar spawn / 停止 / 等待
   - Acceptance: spawn 后能停；退出码记录。
   - Verify: 假插件进程。
   - Files: `plugin-system/process.mbt`, `plugin-system/process_test.mbt`.
 
-- [ ] Task 05: JSON-RPC 握手
+  - [x] Task 05: JSON-RPC 握手
   - Acceptance: `plugin/init` → `plugin/start` 成功；失败给明确错误。
   - Verify: 假插件。
   - Files: `plugin-system/rpc.mbt`, `plugin-system/rpc_test.mbt`.
 
-- [ ] Task 06: RPC 方法
+  - [x] Task 06: RPC 方法
   - Acceptance: `plugin/health` / `event/dispatch` / `tool/call` 三类往返通过。
   - Verify: 假插件。
   - Files: `plugin-system/rpc.mbt`, `plugin-system/rpc_test.mbt`.
 
-- [ ] Task 07: 宿主能力
+  - [x] Task 07: 宿主能力
   - Acceptance: `host/log` / `host/storage.*` 可用。
   - Verify: 插件能写日志与存储。
   - Files: `plugin-system/host.mbt`, `plugin-system/host_test.mbt`.
@@ -49,22 +49,22 @@
 
 ## Phase 3: 权限与生命周期
 
-- [ ] Task 08: 权限判定
+  - [x] Task 08: 权限判定
   - Acceptance: 7 项权限；未声明返回 `permission_denied`。
   - Verify: 表驱动。
   - Files: `plugin-system/permission.mbt`, `plugin-system/permission_test.mbt`.
 
-- [ ] Task 09: 崩溃退避重启 + degraded
+  - [x] Task 09: 崩溃退避重启 + degraded
   - Acceptance: 杀进程后按退避重启；连续失败标记 degraded。
   - Verify: 假崩溃插件。
   - Files: `plugin-system/process.mbt`, `plugin-system/process_test.mbt`.
 
-- [ ] Task 10: blue-green 重载
+  - [x] Task 10: blue-green 重载
   - Acceptance: 新进程健康后切流量；旧进程 drain。
   - Verify: 重载期间请求不丢。
   - Files: `plugin-system/process.mbt`, `plugin-system/process_test.mbt`.
 
-- [ ] Task 11: 卸载
+  - [x] Task 11: 卸载
   - Acceptance: deregister → stop → 删目录；注册表与磁盘都干净。
   - Verify: 卸载后断言。
   - Files: `plugin-system/registry.mbt`, `plugin-system/registry_test.mbt`.
@@ -74,7 +74,7 @@
 
 ## Phase 4: SDK 与集成
 
-- [ ] Task 12: MoonBit 插件 SDK
+  - [x] Task 12: MoonBit 插件 SDK
   - Acceptance: 假插件用 SDK 跑通。
   - Verify: SDK 示例。
   - Files: `plugin-sdk/`（独立包）, `plugin-sdk/sdk.mbt`.

@@ -38,6 +38,8 @@ pub fn plugin_system_migration() -> @storage.Migration
 
 pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
 
+pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?) -> PluginProcess raise SupervisorError
+
 pub fn require_permission(Manifest, String) -> Unit raise PermissionError
 
 pub async fn scan_plugins(String) -> ScanResult raise RegistryError
@@ -49,6 +51,8 @@ pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String) -> PluginPro
 pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
 
 pub async fn stop_plugin(PluginProcess) -> Unit raise PluginProcessError
+
+pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32) -> Unit
 
 pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
 
@@ -67,6 +71,10 @@ pub(all) suberror PluginProcessError {
 
 pub(all) suberror RegistryError {
   RegistryError(message~ : String)
+}
+
+pub(all) suberror SupervisorError {
+  SupervisorError(message~ : String)
 }
 
 // Types and methods
@@ -127,6 +135,17 @@ pub(all) enum PluginStatus {
 }
 pub fn PluginStatus::from_string(String) -> Self raise RegistryError
 pub fn PluginStatus::to_string(Self) -> String
+
+pub struct PluginSupervisor {
+  manifest : Manifest
+  restarts : Int32
+  state : PluginStatus
+  last_error : String
+}
+pub fn PluginSupervisor::last_error(Self) -> String
+pub fn PluginSupervisor::new(Manifest) -> Self
+pub fn PluginSupervisor::restarts(Self) -> Int32
+pub fn PluginSupervisor::state(Self) -> PluginStatus
 
 pub struct ScanResult {
   manifests : Array[Manifest]
