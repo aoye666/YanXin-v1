@@ -27,25 +27,25 @@
 
 ## Phase 2: 召回与可见性
 
-- [ ] Task 04: FTS5 召回 + 降级关键词
+  - [x] Task 04: FTS5 召回 + 降级关键词
   - Acceptance: FTS 可用走 MATCH；不可用回退 LIKE。
   - Verify: 两条路径各一组用例。
   - Files: `memory/recall.mbt`, `memory/recall_test.mbt`.
   - Deps: Task 03. Scope: M.
 
-- [ ] Task 05: 向量召回（余弦暴力）+ 假 embedding
+  - [x] Task 05: 向量召回（余弦暴力）+ 假 embedding
   - Acceptance: Top-K 正确；维度不匹配报错。
   - Verify: 确定性 hash 向量；边界用例。
   - Files: `memory/embedding.mbt`, `memory/embedding_test.mbt`.
   - Deps: Task 03. Scope: M.
 
-- [ ] Task 06: 可见性过滤
+  - [x] Task 06: 可见性过滤
   - Acceptance: 私聊内容不出现在群里；群内 owner 事实可进长期记忆。
   - Verify: 4×4 可见性矩阵表驱动。
   - Files: `memory/recall.mbt`, `memory/visibility_test.mbt`.
   - Deps: Task 04, Task 05. Scope: L.
 
-- [ ] Task 07: 重排与预算裁剪
+  - [x] Task 07: 重排与预算裁剪
   - Acceptance: `importance × 时间衰减 × 相关度`；预算裁剪不超限。
   - Verify: 排序确定性；预算边界。
   - Files: `memory/recall.mbt`, `memory/recall_test.mbt`.

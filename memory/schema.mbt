@@ -49,7 +49,7 @@ pub fn memory_migration() -> @storage.Migration {
     "  memory_id INTEGER PRIMARY KEY,\n" +
     "  model TEXT NOT NULL,\n" +
     "  dim INTEGER NOT NULL,\n" +
-    "  vector BLOB NOT NULL,\n" +
+    "  vector TEXT NOT NULL,\n" +
     "  FOREIGN KEY (memory_id) REFERENCES memories(id)\n" +
     ");\n" +
     "CREATE TABLE IF NOT EXISTS memory_imports (\n" +

@@ -6,13 +6,23 @@ import {
 }
 
 // Values
+pub fn cosine(Array[Double], Array[Double]) -> Double raise EmbeddingError
+
 pub fn count_memories(@storage.Db, String) -> Int64 raise MemoryError
 
 pub fn get_memory(@storage.Db, Int64) -> MemoryItem? raise MemoryError
 
+pub fn hash_embedding(String, dim? : Int32) -> Array[Double]
+
 pub fn list_memories(@storage.Db, String, offset? : Int32, limit? : Int32) -> Array[MemoryItem] raise MemoryError
 
+pub fn load_embeddings(@storage.Db, String) -> Array[(Int64, Array[Double])] raise EmbeddingError
+
 pub fn memory_migration() -> @storage.Migration
+
+pub fn recall(@storage.Db, RecallRequest) -> Array[RecallHit] raise MemoryError
+
+pub fn save_embedding(@storage.Db, Int64, String, Array[Double]) -> Unit raise EmbeddingError
 
 pub fn soft_delete_memory(@storage.Db, Int64) -> Unit raise MemoryError
 
@@ -21,6 +31,10 @@ pub fn write_memory(@storage.Db, Bucket, MemoryKind, String, String, Visibility,
 // Errors
 pub(all) suberror BucketError {
   BucketError(message~ : String)
+}
+
+pub(all) suberror EmbeddingError {
+  EmbeddingError(message~ : String)
 }
 
 pub(all) suberror MemoryError {
@@ -73,6 +87,27 @@ pub(all) enum MemoryKind {
 }
 pub fn MemoryKind::from_string(String) -> Self raise MemoryError
 pub fn MemoryKind::to_string(Self) -> String
+
+pub struct RecallHit {
+  item : MemoryItem
+  score : Double
+}
+
+pub struct RecallRequest {
+  bucket : Bucket
+  scene : RecallScene
+  query : String
+  limit : Int32
+  max_tokens : Int32
+}
+pub fn RecallRequest::new(Bucket, RecallScene, String) -> Self
+pub fn RecallRequest::with_limit(Self, Int32) -> Self
+pub fn RecallRequest::with_max_tokens(Self, Int32) -> Self
+
+pub(all) enum RecallScene {
+  Private
+  Group
+}
 
 pub(all) enum Scope {
   Agent
