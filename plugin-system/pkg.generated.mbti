@@ -1,0 +1,90 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/plugin-system"
+
+import {
+  "aoye/yanxin/foundation/storage",
+}
+
+// Values
+pub const HOST_API_VERSION : String = "1"
+
+pub fn current_platform() -> String
+
+pub fn list_plugins(@storage.Db) -> Array[PluginRecord] raise RegistryError
+
+pub fn parse_manifest(String, String) -> Manifest raise ManifestError
+
+pub fn plugin_system_migration() -> @storage.Migration
+
+pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
+
+pub async fn scan_plugins(String) -> ScanResult raise RegistryError
+
+pub fn set_plugin_status(@storage.Db, String, PluginStatus, last_error? : String) -> Unit raise RegistryError
+
+pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
+
+// Errors
+pub(all) suberror ManifestError {
+  ManifestError(message~ : String)
+}
+
+pub(all) suberror RegistryError {
+  RegistryError(message~ : String)
+}
+
+// Types and methods
+pub struct Manifest {
+  id : String
+  version : String
+  api_version : String
+  plugin_type : String
+  entry : String
+  permissions : Array[String]
+  capabilities : Array[String]
+  config_schema : String
+  dir : String
+}
+pub fn Manifest::api_version(Self) -> String
+pub fn Manifest::capabilities(Self) -> Array[String]
+pub fn Manifest::config_schema(Self) -> String
+pub fn Manifest::dir(Self) -> String
+pub fn Manifest::entry(Self) -> String
+pub fn Manifest::has_permission(Self, String) -> Bool
+pub fn Manifest::id(Self) -> String
+pub fn Manifest::permissions(Self) -> Array[String]
+pub fn Manifest::plugin_type(Self) -> String
+pub fn Manifest::version(Self) -> String
+
+pub struct PluginRecord {
+  manifest : Manifest
+  status : PluginStatus
+  installed_at : UInt64
+  last_error : String
+}
+pub fn PluginRecord::installed_at(Self) -> UInt64
+pub fn PluginRecord::last_error(Self) -> String
+pub fn PluginRecord::manifest(Self) -> Manifest
+pub fn PluginRecord::status(Self) -> PluginStatus
+
+pub(all) enum PluginStatus {
+  Inactive
+  Starting
+  Active
+  Stopping
+  Degraded
+  Failed
+}
+pub fn PluginStatus::from_string(String) -> Self raise RegistryError
+pub fn PluginStatus::to_string(Self) -> String
+
+pub struct ScanResult {
+  manifests : Array[Manifest]
+  errors : Array[(String, String)]
+}
+pub fn ScanResult::errors(Self) -> Array[(String, String)]
+pub fn ScanResult::manifests(Self) -> Array[Manifest]
+
+// Type aliases
+
+// Traits
