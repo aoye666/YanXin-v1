@@ -51,6 +51,7 @@ pub fn Db::last_insert_rowid(Self) -> Int64
 pub fn Db::open(String) -> Self raise SqliteError
 pub fn Db::query_int(Self, String) -> Int64? raise SqliteError
 pub fn Db::query_row(Self, String) -> Row? raise SqliteError
+pub fn Db::query_rows(Self, String) -> Array[Row] raise SqliteError
 pub fn Db::query_text(Self, String) -> String? raise SqliteError
 pub fn Db::rollback(Self) -> Unit raise SqliteError
 

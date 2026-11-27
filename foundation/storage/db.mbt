@@ -272,3 +272,48 @@ pub fn Db::query_row(self : Db, sql : String) -> Row? raise SqliteError {
   sqlite_finalize(stmt)
   Some({ values, })
 }
+
+///|
+/// 执行查询并返回所有行（按结果集顺序）。数值列统一转成 `Number`。
+pub fn Db::query_rows(self : Db, sql : String) -> Array[Row] raise SqliteError {
+  let bytes = @utf8.encode(sql)
+  let stmt = sqlite_prepare(self.handle, bytes, bytes.length())
+  if !sqlite_stmt_ok(stmt) {
+    let message = @utf8.decode(sqlite_errmsg(self.handle)) catch {
+      _ => "sqlite prepare failed"
+    }
+    sqlite_finalize(stmt)
+    raise sqlite_error(message)
+  }
+  let rows : Array[Row] = []
+  for ;; {
+    let rc = sqlite_step(stmt)
+    if rc == 101 {
+      break
+    }
+    if rc != 100 {
+      let message = @utf8.decode(sqlite_errmsg(self.handle)) catch {
+        _ => "sqlite step failed"
+      }
+      sqlite_finalize(stmt)
+      raise sqlite_error(message)
+    }
+    let count = sqlite_column_count(stmt)
+    let values : Array[Json] = []
+    for i in 0..<count {
+      let kind = sqlite_column_type(stmt, i)
+      // SQLITE_INTEGER = 1, SQLITE_FLOAT = 2, SQLITE_TEXT = 3, SQLITE_NULL = 5
+      if kind == 1 || kind == 2 {
+        values.push(Json::number(sqlite_column_double(stmt, i)))
+      } else if kind == 3 {
+        let text = @utf8.decode(sqlite_column_text(stmt, i)) catch { _ => "" }
+        values.push(Json::string(text))
+      } else {
+        values.push(Json::null())
+      }
+    }
+    rows.push({ values, })
+  }
+  sqlite_finalize(stmt)
+  rows
+}

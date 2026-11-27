@@ -1,0 +1,84 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/agent-engine"
+
+import {
+  "aoye/yanxin/foundation/storage",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn agent_engine_migration() -> @storage.Migration
+
+pub fn decode_json_array(String) -> Array[@json.Json]
+
+pub fn encode_json_array(Array[@json.Json]) -> String
+
+// Errors
+pub(all) suberror AgentError {
+  AgentError(message~ : String)
+}
+
+pub(all) suberror MessageError {
+  MessageError(message~ : String)
+}
+
+pub(all) suberror SessionError {
+  SessionError(message~ : String)
+}
+
+// Types and methods
+pub struct Agent {
+  id : String
+  name : String
+  persona_dir : String
+}
+pub async fn Agent::create(@storage.Db, String, String, String) -> Self raise AgentError
+pub fn Agent::find(@storage.Db, String) -> Self? raise AgentError
+pub fn Agent::id(Self) -> String
+pub fn Agent::name(Self) -> String
+pub fn Agent::persona_dir(Self) -> String
+pub async fn Agent::persona_text(Self, String) -> String
+
+pub struct Message {
+  role : Role
+  content : String
+  tool_calls : Array[@json.Json]
+  tool_results : Array[@json.Json]
+  tokens : Int32
+}
+pub fn Message::from_json(@json.Json) -> Self raise MessageError
+pub fn Message::new(Role, String) -> Self
+pub fn Message::to_json(Self) -> @json.Json
+pub fn Message::with_tokens(Self, Int32) -> Self
+pub fn Message::with_tool_calls(Self, Array[@json.Json]) -> Self
+pub fn Message::with_tool_results(Self, Array[@json.Json]) -> Self
+
+pub(all) enum Role {
+  System
+  User
+  Assistant
+  Tool
+}
+pub fn Role::from_string(String) -> Self raise MessageError
+pub fn Role::to_string(Self) -> String
+
+pub struct Session {
+  id : String
+  agent_id : String
+  channel : String
+  peer_id : String
+  mode : String
+}
+pub fn Session::agent_id(Self) -> String
+pub fn Session::append(@storage.Db, String, Message) -> Int32 raise SessionError
+pub fn Session::channel(Self) -> String
+pub fn Session::find_by_peer(@storage.Db, String, String, String, String) -> Self? raise SessionError
+pub fn Session::id(Self) -> String
+pub fn Session::mode(Self) -> String
+pub fn Session::open(@storage.Db, String, String, String, String) -> Self raise SessionError
+pub fn Session::peer_id(Self) -> String
+pub fn Session::tail(@storage.Db, String, limit? : Int32) -> Array[Message] raise SessionError
+
+// Type aliases
+
+// Traits
