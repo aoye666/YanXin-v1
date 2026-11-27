@@ -18,6 +18,10 @@ pub fn get_memory(@storage.Db, Int64) -> MemoryItem? raise MemoryError
 
 pub fn hash_embedding(String, dim? : Int32) -> Array[Double]
 
+pub fn import_reme_json(@storage.Db, Bucket, String, source? : String) -> Int32 raise MemoryError
+
+pub fn list_imports(@storage.Db) -> Array[(String, UInt64, Int32)] raise MemoryError
+
 pub fn list_memories(@storage.Db, String, offset? : Int32, limit? : Int32) -> Array[MemoryItem] raise MemoryError
 
 pub fn load_embeddings(@storage.Db, String) -> Array[(Int64, Array[Double])] raise EmbeddingError
@@ -137,6 +141,11 @@ pub(all) enum Scope {
 pub fn Scope::from_string(String) -> Self raise BucketError
 pub fn Scope::to_string(Self) -> String
 
+pub struct SqliteMemoryBackend {
+  db : @storage.Db
+}
+pub fn SqliteMemoryBackend::new(@storage.Db) -> Self
+
 #derive(Eq)
 pub(all) enum Visibility {
   Private
@@ -149,3 +158,9 @@ pub fn Visibility::to_string(Self) -> String
 // Type aliases
 
 // Traits
+pub trait MemoryBackend {
+  fn recall(Self, Bucket, String, Int32) -> Array[MemoryItem] raise MemoryError
+  fn write(Self, Bucket, MemoryKind, String, String, Visibility, importance~ : Int32) -> MemoryItem raise MemoryError
+  fn forget(Self, Int64) -> Unit raise MemoryError
+  fn list(Self, String, Int32, Int32) -> Array[MemoryItem] raise MemoryError
+}

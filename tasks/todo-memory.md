@@ -79,25 +79,25 @@
 
 ## Phase 4: provider 与迁移
 
-- [ ] Task 11: `MemoryBackend` trait + 默认实现
+  - [x] Task 11: `MemoryBackend` trait + 默认实现
   - Acceptance: trait 可替换；默认实现开箱可用。
   - Verify: 默认实现与假 provider 互换。
   - Files: `memory/provider.mbt`, `memory/provider_test.mbt`.
   - Deps: Task 07, Task 10. Scope: M.
 
-- [ ] Task 12: ReMe 导入
+  - [x] Task 12: ReMe 导入
   - Acceptance: 样例导入条数与内容一致；重复导入幂等。
   - Verify: 样例文件；重复导入断言。
   - Files: `memory/import_reme.mbt`, `memory/import_reme_test.mbt`.
   - Deps: Task 11. Scope: M.
 
-- [ ] Task 13: 集成与不 flake
+  - [x] Task 13: 集成与不 flake
   - Acceptance: 连续 10 次全绿。
   - Verify: 循环跑。
   - Files: `scripts/test-memory.sh`.
   - Deps: Task 12. Scope: S.
 
-- [ ] Task 14: 文档与交接
+  - [x] Task 14: 文档与交接
   - Acceptance: `docs/memory.md` + `docs/HANDOFF-memory.md`.
   - Verify: 按文档从零跑通。
   - Files: `docs/memory.md`, `docs/HANDOFF-memory.md`.
