@@ -1,12 +1,15 @@
 ///|
 pub struct IpcClient {
-  conn : @socket.Tcp
+  conn : UdsConn
 }
 
 ///|
-pub async fn IpcClient::connect(port : Int32) -> IpcClient raise IpcError {
-  let conn = @socket.Tcp::connect(@socket.Addr::new(0x7F000001, port)) catch {
-    _ => raise ipc_error("IPC 连接失败")
+/// 连接一个 UDS IPC 服务端。
+pub async fn IpcClient::connect(
+  socket_path : String,
+) -> IpcClient raise IpcError {
+  let conn = UdsConn::connect(socket_path) catch {
+    _ => raise ipc_error("IPC 连接失败：\{socket_path}")
   }
   { conn, }
 }

@@ -3,7 +3,6 @@ package "aoye/yanxin/foundation/ipc"
 
 import {
   "moonbitlang/async/raw_fd",
-  "moonbitlang/async/socket",
   "moonbitlang/core/json",
 }
 
@@ -39,28 +38,28 @@ pub(all) suberror UdsError {
 
 // Types and methods
 pub struct IpcClient {
-  conn : @socket.Tcp
+  conn : UdsConn
 }
 pub fn IpcClient::close(Self) -> Unit
-pub async fn IpcClient::connect(Int32) -> Self raise IpcError
+pub async fn IpcClient::connect(String) -> Self raise IpcError
 pub async fn IpcClient::next_event(Self, timeout_ms? : Int32) -> (String, @json.Json)?
 pub async fn IpcClient::request(Self, Int32, String, @json.Json, timeout_ms? : Int32) -> @json.Json
 
 pub struct IpcConn {
-  conn : @socket.Tcp
+  conn : UdsConn
 }
 
 pub struct IpcServer {
-  server : @socket.TcpServer
+  server : UdsServer
   conns : Array[IpcConn]
 }
 pub async fn IpcServer::broadcast(Self, String, @json.Json) -> Unit
 pub fn IpcServer::close(Self) -> Unit
 pub fn IpcServer::connection_count(Self) -> Int32
-pub fn IpcServer::port(Self) -> Int32
 pub async fn IpcServer::serve_forever(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
 pub async fn IpcServer::serve_once(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
-pub async fn IpcServer::start(port? : Int32) -> Self raise IpcError
+pub fn IpcServer::socket_path(Self) -> String
+pub fn IpcServer::start(String) -> Self raise IpcError
 
 pub(all) enum Message {
   Request(id~ : Int32, method_name~ : String, params~ : @json.Json)

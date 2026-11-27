@@ -38,7 +38,8 @@ test "消息大小上限" {
 
 ///|
 async test "IPC 请求/响应" {
-  let server = @ipc.IpcServer::start()
+  let path = "/tmp/yanxin-ipc-request.sock"
+  let server = @ipc.IpcServer::start(path)
   @async.with_task_group(group => {
     group.spawn_bg(() => {
       @ipc.IpcServer::serve_once(server, fn(method_name, params) {
@@ -52,7 +53,7 @@ async test "IPC 请求/响应" {
       }
     })
     @async.sleep(50)
-    let client = @ipc.IpcClient::connect(server.port())
+    let client = @ipc.IpcClient::connect(server.socket_path())
     let result = @ipc.IpcClient::request(
       client,
       1,
@@ -67,16 +68,17 @@ async test "IPC 请求/响应" {
 
 ///|
 async test "IPC 请求超时" {
-  let server = @ipc.IpcServer::start()
+  let path = "/tmp/yanxin-ipc-timeout.sock"
+  let server = @ipc.IpcServer::start(path)
   @async.with_task_group(group => {
     group.spawn_bg(() => {
-      let (conn, _) = server.server.accept() catch { _ => return }
+      let conn = server.server.accept() catch { _ => return }
       defer conn.close()
       let _ = conn.read_until("\n") catch { _ => return }
       @async.sleep(1000)
     })
     @async.sleep(50)
-    let client = @ipc.IpcClient::connect(server.port())
+    let client = @ipc.IpcClient::connect(server.socket_path())
     let timed_out = try {
       let _ = @ipc.IpcClient::request(
         client,

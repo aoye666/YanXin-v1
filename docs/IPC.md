@@ -2,14 +2,25 @@
 
 ## 传输
 
-- 传输层：TCP `127.0.0.1`，端口 `0` 由内核分配。
+- 传输层：**Unix domain socket**（Linux / macOS 首发）。
+- 路径：由 `--data-dir` 派生，默认 `<data-dir>/run/yanxin.sock`。
 - 帧格式：newline-delimited JSON（每条消息一行，UTF-8）。
 - 单条上限：8 MiB（`MAX_MESSAGE_BYTES`）。超限由服务端回 `message too large` 并断开。
-- 鉴权：V1 依赖回环地址 + 文件系统权限；token 鉴权在 web-console 模块引入。
+- 鉴权：V1 依赖文件系统权限；token 鉴权在 web-console 模块引入。
+- 路径长度上限：由 `sockaddr_un.sun_path` 决定，单条 ≤ 107 字节，超长在 `unix_addr` 处直接报错。
 
-> 已知偏差：spec 写的是 Unix domain socket。`moonbitlang/async@0.22.5` 未公开 UDS API，
-> 首版用 TCP 回环，端口由 `IpcServer::port()` 暴露。补 C 适配层后切 UDS，
-> 客户端改为按 socket 文件路径连接。
+> **实现说明（为什么需要 C 适配层）**
+>
+> `moonbitlang/async@0.22.5` 的 `@socket` 只暴露 IPv4 / IPv6 地址，没有 UDS 的公开 API；
+> 而 `event_loop` / `fd_util` 都在 `internal/` 下，受 MoonBit internal 可见性规则限制
+> 无法跨项目 import。
+>
+> 因此：`foundation/ipc/uds.c` 负责建 socket / bind / listen / accept / connect（返回裸 fd）；
+> `foundation/ipc/uds.mbt` 把 fd 交给公开的 `@raw_fd.RawFdStream` 做异步读写，
+> 仍然与 event loop 集成（不是阻塞 IO）。Windows 命名管道留给第二里程碑。
+>
+> 已知偏差：accept 是 5ms 轮询（`ACCEPT_POLL_MS`），不是事件驱动；个人服务连接频率低，
+> 延迟无感，等 `moonbitlang/async` 公开 `event_loop` 后可去掉轮询。
 
 ## 消息形态
 

@@ -11,29 +11,32 @@ pub fn ipc_error(message : String) -> IpcError {
 ///|
 /// 一条已建立的客户端连接（服务端视角）。
 pub struct IpcConn {
-  conn : @socket.Tcp
+  conn : UdsConn
 }
 
 ///|
-/// 本地回环 IPC 服务。连接列表用于事件广播。
+/// 本地 Unix domain socket IPC 服务。连接列表用于事件广播。
 pub struct IpcServer {
-  server : @socket.TcpServer
+  server : UdsServer
   conns : Array[IpcConn]
 }
 
 ///|
-/// 启动本地回环 IPC 服务；port=0 由系统分配。
-pub async fn IpcServer::start(port~ : Int32 = 0) -> IpcServer raise IpcError {
-  let addr = @socket.Addr::new(0x7F000001, port)
-  let server = @socket.TcpServer::TcpServer(addr) catch {
-    _ => raise ipc_error("IPC 监听失败")
+/// 启动 UDS IPC 服务，监听 `socket_path`。
+///
+/// 与 TCP 的差异：UDS 不会自动清理上次异常退出留下的 socket 文件，
+/// 这里由 `UdsServer::bind` 负责先删除再绑定。
+pub fn IpcServer::start(socket_path : String) -> IpcServer raise IpcError {
+  let server = UdsServer::bind(socket_path) catch {
+    _ => raise ipc_error("IPC 监听失败：\{socket_path}")
   }
   { server, conns: [], }
 }
 
 ///|
-pub fn IpcServer::port(self : IpcServer) -> Int32 {
-  self.server.addr.port()
+/// 监听路径（用于日志、doctor 与客户端连接）。
+pub fn IpcServer::socket_path(self : IpcServer) -> String {
+  self.server.path()
 }
 
 ///|
@@ -71,7 +74,7 @@ pub async fn IpcServer::serve_once(
   self : IpcServer,
   handler : (String, Json) -> Json,
 ) -> Unit raise IpcError {
-  let (conn, _) = self.server.accept() catch {
+  let conn = self.server.accept() catch {
     _ => raise ipc_error("IPC accept 失败")
   }
   let item : IpcConn = { conn, }
