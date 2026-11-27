@@ -1,5 +1,6 @@
 import {
   "moonbitlang/async",
+  "moonbitlang/async/raw_fd",
   "moonbitlang/async/socket",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
@@ -8,3 +9,9 @@ import {
 import {
   "moonbitlang/async",
 } for "test"
+
+options(
+  "native-stub": [ "uds.c" ],
+)
+
+supported_targets = "+native"

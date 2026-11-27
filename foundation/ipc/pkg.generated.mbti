@@ -2,12 +2,17 @@
 package "aoye/yanxin/foundation/ipc"
 
 import {
+  "moonbitlang/async/raw_fd",
   "moonbitlang/async/socket",
   "moonbitlang/core/json",
 }
 
 // Values
 pub const MAX_MESSAGE_BYTES : Int32 = 8_388_608
+
+pub const MAX_SOCKET_PATH_BYTES : Int32 = 108
+
+pub const SOCKADDR_UN_SIZE : Int32 = 110
 
 pub fn decode(StringView) -> Message?
 
@@ -19,11 +24,17 @@ pub fn encode_response(Int32, @json.Json, error? : String) -> String
 
 pub fn ipc_error(String) -> IpcError
 
+pub fn unix_addr(StringView) -> Bytes raise UdsError
+
 pub fn within_limit(StringView) -> Bool
 
 // Errors
 pub(all) suberror IpcError {
   IpcError(message~ : String)
+}
+
+pub(all) suberror UdsError {
+  UdsError(message~ : String)
 }
 
 // Types and methods
@@ -56,6 +67,23 @@ pub(all) enum Message {
   Response(id~ : Int32, result~ : @json.Json, error~ : String)
   Event(event~ : String, data~ : @json.Json)
 }
+
+pub struct UdsConn {
+  stream : @raw_fd.RawFdStream
+}
+pub fn UdsConn::close(Self) -> Unit
+pub async fn UdsConn::connect(String) -> Self raise UdsError
+pub async fn UdsConn::read_until(Self, StringView) -> String?
+pub async fn UdsConn::write(Self, Bytes) -> Unit
+
+pub struct UdsServer {
+  fd : Int32
+  path : String
+}
+pub async fn UdsServer::accept(Self) -> UdsConn raise UdsError
+pub fn UdsServer::bind(String) -> Self raise UdsError
+pub fn UdsServer::close(Self) -> Unit
+pub fn UdsServer::path(Self) -> String
 
 // Type aliases
 
