@@ -94,19 +94,19 @@
 
 ## Phase 4: 集成与硬化
 
-- [ ] Task 13: 假模型/假工具集成夹具
+  - [x] Task 13: 假模型/假工具集成夹具
   - Acceptance: 可配置延迟 / 错误 / 工具调用；重复运行 10 次不 flake。
   - Verify: `moon test agent-engine` 连续 10 次。
   - Files: `tests/fixtures/fake_agent/*`, `scripts/test-agent-engine.sh`.
   - Deps: Task 11. Scope: M.
 
-- [ ] Task 14: 性能与安全
+  - [x] Task 14: 性能与安全
   - Acceptance: 上下文组装基准；日志无 prompt 正文；审计完整。
   - Verify: 基准脚本 + 安全用例。
   - Files: `agent-engine/security_test.mbt`, `tests/bench/agent-engine.md`.
   - Deps: Task 11. Scope: S.
 
-- [ ] Task 15: 文档与交接
+  - [x] Task 15: 文档与交接
   - Acceptance: `docs/agent-engine.md` + `docs/HANDOFF-agent-engine.md` 覆盖设计、偏差、验证。
   - Verify: 按文档从零建 Agent 跑通。
   - Files: `docs/agent-engine.md`, `docs/HANDOFF-agent-engine.md`.
