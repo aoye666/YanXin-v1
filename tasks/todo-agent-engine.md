@@ -34,25 +34,25 @@
 
 ## Phase 2: 模式与上下文治理
 
-- [ ] Task 05: 四模式
+  - [x] Task 05: 四模式
   - Acceptance: companion / work / group / world 各有提示、工具权限、记忆可见性；同一 Agent 共享人格与记忆。
   - Verify: 四模式切换；权限差异断言。
   - Files: `agent-engine/mode.mbt`, `agent-engine/mode_test.mbt`.
   - Deps: Task 04. Scope: M.
 
-- [ ] Task 06: 上下文组装纯函数
+  - [x] Task 06: 上下文组装纯函数
   - Acceptance: 固定注入 + 滑动窗口 + 预算；给定输入产出确定数组。
   - Verify: 表驱动（空历史 / 满预算 / 超预算 / 带工具结果）。
   - Files: `agent-engine/context.mbt`, `agent-engine/context_test.mbt`.
   - Deps: Task 05. Scope: M.
 
-- [ ] Task 07: 工具结果截断与大内容引用
+  - [x] Task 07: 工具结果截断与大内容引用
   - Acceptance: 超 `tool_result_max_tokens` 截断并标注；图片只留附件引用。
   - Verify: 边界测试（刚好 / 超一字节 / 超大）。
   - Files: `agent-engine/context.mbt`（截断部分）, `agent-engine/context_test.mbt`.
   - Deps: Task 06. Scope: S.
 
-- [ ] Task 08: 摘要压缩与回滚
+  - [x] Task 08: 摘要压缩与回滚
   - Acceptance: 压缩写 `compressions`；回滚后原消息可恢复；并发安全。
   - Verify: 压缩 → 回滚 → 内容一致；并发压缩不互相污染。
   - Files: `agent-engine/compress.mbt`, `agent-engine/compress_test.mbt`.

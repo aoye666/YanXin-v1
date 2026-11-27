@@ -210,3 +210,134 @@ async test "Agent：创建人格目录与三件套" {
   assert_eq(text, "我是测试人格")
   drop_db(db)
 }
+
+///|
+test "模式：四内置模板的权限与记忆差异" {
+  let companion = @agent-engine.Mode::builtin(@agent-engine.Companion)
+  assert_eq(companion.permission().to_string(), "read-write")
+  assert_eq(companion.memory().to_string(), "agent-level")
+  let group = @agent-engine.Mode::builtin(@agent-engine.Group)
+  assert_eq(group.permission().to_string(), "read-only")
+  assert_eq(group.memory().to_string(), "all")
+  assert_eq(group.trigger(), "mention-or-keyword")
+  assert_eq(@agent-engine.builtin_modes().length(), 4)
+  let unknown = try {
+    let _ = @agent-engine.builtin_mode("nope")
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(unknown, "rejected")
+}
+
+///|
+test "上下文组装：空历史只有固定注入" {
+  let persona = [
+    @agent-engine.Message::new(@agent-engine.System, "你叫小研"),
+  ]
+  let output = @agent-engine.assemble(
+    @agent-engine.ContextInput::new(
+      persona~,
+      mode_prompt="陪伴模式",
+      memory=[],
+      history=[],
+      budget_tokens=1000,
+    ),
+  )
+  assert_eq(output.messages.length(), 2)
+  assert_eq(output.dropped, 0)
+  assert_true(output.tokens > 0)
+}
+
+///|
+test "上下文组装：预算不足时丢弃最旧历史" {
+  let persona = [@agent-engine.Message::new(@agent-engine.System, "人格")]
+  let history : Array[@agent-engine.Message] = []
+  for i in 0..<10 {
+    history.push(
+      @agent-engine.Message::new(@agent-engine.User, "消息" + i.to_string()),
+    )
+  }
+  let output = @agent-engine.assemble(
+    @agent-engine.ContextInput::new(
+      persona~,
+      mode_prompt="",
+      memory=[],
+      history~,
+      budget_tokens=20,
+    ),
+  )
+  assert_true(output.dropped > 0)
+  let last = output.messages[output.messages.length() - 1]
+  assert_eq(last.content, "消息9")
+}
+
+///|
+test "工具结果截断：超限被标记" {
+  let big = Json::object({ "stdout": Json::string("x".repeat(1000)) })
+  let (truncated, was_truncated) = @agent-engine.truncate_tool_result(
+    big,
+    max_tokens=10,
+  )
+  assert_true(was_truncated)
+  assert_true(truncated.stringify().contains("truncated"))
+}
+
+///|
+test "工具结果截断：未超限原样返回" {
+  let small = Json::object({ "ok": Json::boolean(true) })
+  let (result, was_truncated) = @agent-engine.truncate_tool_result(
+    small,
+    max_tokens=1000,
+  )
+  assert_false(was_truncated)
+  assert_eq(result.stringify(), small.stringify())
+}
+
+///|
+async test "压缩：记录 → 列出 → 回滚" {
+  let db = temp_db("compress")
+  let _ = @agent-engine.Agent::create(
+    db, "/tmp/yanxin-ae-compress", "c1", "压缩",
+  ) catch {
+    _ => fail("创建 Agent 失败")
+  }
+  let session = @agent-engine.Session::open(db, "c1", "qq", "u", "companion") catch {
+    _ => fail("打开会话失败")
+  }
+  let record = @agent-engine.Compression::record(
+    db,
+    session.id(),
+    1,
+    10,
+    "摘要",
+    100,
+    20,
+  ) catch {
+    _ => fail("记录压缩失败")
+  }
+  assert_true(record.id() > 0L)
+  let list = @agent-engine.Compression::list(db, session.id()) catch {
+    _ => fail("列出压缩失败")
+  }
+  assert_eq(list.length(), 1)
+  assert_false(list[0].reverted())
+  let summary = @agent-engine.Compression::revert(db, record.id()) catch {
+    _ => fail("回滚失败")
+  }
+  assert_eq(summary, "摘要")
+  let list2 = @agent-engine.Compression::list(db, session.id()) catch {
+    _ => fail("列出压缩失败")
+  }
+  assert_true(list2[0].reverted())
+  let outcome = try {
+    let _ = @agent-engine.Compression::revert(db, record.id()) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
+  drop_db(db)
+}

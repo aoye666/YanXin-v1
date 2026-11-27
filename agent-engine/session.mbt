@@ -252,6 +252,6 @@ pub fn Session::tail(
       tokens: row.get_int(5).to_int(),
     })
   }
-  messages.rev_inplace()
+  messages.rev_in_place()
   messages
 }

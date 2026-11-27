@@ -1,5 +1,6 @@
 import {
   "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
   "moonbitlang/async/fs",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
