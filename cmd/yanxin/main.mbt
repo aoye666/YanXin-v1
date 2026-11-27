@@ -158,11 +158,12 @@ async fn command_serve(args : Array[String]) -> Unit {
     @signal.Signal::SIGINT,
     @signal.Signal::SIGTERM,
   ])
+  // 取消是协作式的：`catch` 捕获不到它，清理必须放 `defer`。
+  defer println(
+    Json::object({ "event": Json::string("serve_stop") }).stringify(),
+  )
   let supervisor = @process.Supervisor::new(services)
-  supervisor.run() catch {
-    _ => ()
-  }
-  println(Json::object({ "event": Json::string("serve_stop") }).stringify())
+  supervisor.run()
 }
 
 ///|

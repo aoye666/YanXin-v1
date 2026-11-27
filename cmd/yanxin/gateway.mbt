@@ -66,15 +66,17 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
     @signal.Signal::SIGINT,
     @signal.Signal::SIGTERM,
   ])
+  // 取消（SIGTERM / SIGINT）是**协作式**的：`catch` 捕获不到它，
+  // 清理必须放在 `defer` 里，否则 `gateway_stop` 永远不会打印。
+  defer {
+    server.close()
+    db.close()
+    println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
+  }
   let key_lookup = fn(_ref : String) -> String { "" }
   server.run_forever((request, _reader, conn) => {
     @llm-gateway.handle_request(config, key_lookup, Some(db), request, conn)
-  }) catch {
-    _ => ()
-  }
-  server.close()
-  db.close()
-  println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
+  })
 }
 
 ///|
