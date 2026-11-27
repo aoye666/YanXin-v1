@@ -1,11 +1,33 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "aoye/yanxin/foundation/process"
 
+import {
+  "moonbitlang/async/raw_fd",
+}
+
 // Values
 
 // Errors
+pub(all) suberror PtyError {
+  PtyError(message~ : String)
+}
 
 // Types and methods
+pub struct PtySession {
+  master : Int32
+  pid : Int32
+  stream : @raw_fd.RawFdStream
+}
+pub fn PtySession::close(Self) -> Unit
+pub fn PtySession::kill(Self, signal? : Int32) -> Unit
+pub fn PtySession::pid(Self) -> Int32
+pub async fn PtySession::read_some(Self, max_len? : Int32) -> Bytes?
+pub fn PtySession::resize(Self, rows~ : Int32, cols~ : Int32) -> Unit raise PtyError
+pub async fn PtySession::spawn(String) -> Self raise PtyError
+pub fn PtySession::try_wait(Self) -> Int32?
+pub async fn PtySession::wait(Self) -> Int32
+pub async fn PtySession::write(Self, Bytes) -> Unit
+
 pub struct ServiceSpec {
   name : String
   cmd : String
