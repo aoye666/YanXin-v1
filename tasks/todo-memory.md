@@ -56,19 +56,19 @@
 
 ## Phase 3: 写回与生命周期
 
-- [ ] Task 08: 写回（规则抽取）
+  - [x] Task 08: 写回（规则抽取）
   - Acceptance: 常见句式能抽出事实；写回失败不阻塞。
   - Verify: 表驱动抽取用例。
   - Files: `memory/write_back.mbt`, `memory/write_back_test.mbt`.
   - Deps: Task 03. Scope: L.
 
-- [ ] Task 09: 去重与合并
+  - [x] Task 09: 去重与合并
   - Acceptance: 相似内容合并；不同内容保留。
   - Verify: 阈值边界用例。
   - Files: `memory/lifecycle.mbt`, `memory/lifecycle_test.mbt`.
   - Deps: Task 08. Scope: M.
 
-- [ ] Task 10: 生命周期（衰减/软删/审计）
+  - [x] Task 10: 生命周期（衰减/软删/审计）
   - Acceptance: 衰减公式确定；删除可追溯。
   - Verify: 时间推进断言；软删后审计可见。
   - Files: `memory/lifecycle.mbt`, `memory/lifecycle_test.mbt`.

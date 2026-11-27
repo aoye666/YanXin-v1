@@ -1,5 +1,6 @@
 ///|
 /// 记忆类型。
+#derive(Eq)
 pub(all) enum MemoryKind {
   Fact
   Preference
@@ -37,6 +38,7 @@ pub fn MemoryKind::from_string(value : String) -> MemoryKind raise MemoryError {
 /// - `Private`：只在私聊 / 世界（Agent 级）可见；
 /// - `Group`：只在本群可见；
 /// - `World`：世界事件，私聊可见。
+#derive(Eq)
 pub(all) enum Visibility {
   Private
   Group
