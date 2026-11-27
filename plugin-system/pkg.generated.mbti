@@ -2,13 +2,33 @@
 package "aoye/yanxin/plugin-system"
 
 import {
+  "aoye/yanxin/foundation/ipc",
   "aoye/yanxin/foundation/storage",
+  "moonbitlang/async",
+  "moonbitlang/async/process",
+  "moonbitlang/core/json",
 }
 
 // Values
 pub const HOST_API_VERSION : String = "1"
 
+pub let all_permissions : Array[String]
+
+pub async fn boot_plugin(@async.TaskGroup[Unit], Manifest, String, @json.Json) -> PluginProcess raise PluginProcessError
+
+pub async fn call_tool(PluginProcess, String, @json.Json) -> @json.Json raise PluginProcessError
+
 pub fn current_platform() -> String
+
+pub fn dangerous_of(Manifest) -> Array[String]
+
+pub async fn dispatch_event(PluginProcess, String, @json.Json) -> Unit raise PluginProcessError
+
+pub async fn health_plugin(PluginProcess) -> @json.Json raise PluginProcessError
+
+pub async fn init_plugin(PluginProcess, @json.Json) -> Unit raise PluginProcessError
+
+pub fn is_dangerous(String) -> Bool
 
 pub fn list_plugins(@storage.Db) -> Array[PluginRecord] raise RegistryError
 
@@ -18,15 +38,31 @@ pub fn plugin_system_migration() -> @storage.Migration
 
 pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
 
+pub fn require_permission(Manifest, String) -> Unit raise PermissionError
+
 pub async fn scan_plugins(String) -> ScanResult raise RegistryError
 
 pub fn set_plugin_status(@storage.Db, String, PluginStatus, last_error? : String) -> Unit raise RegistryError
+
+pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String) -> PluginProcess raise PluginProcessError
+
+pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
+
+pub async fn stop_plugin(PluginProcess) -> Unit raise PluginProcessError
 
 pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
 
 // Errors
 pub(all) suberror ManifestError {
   ManifestError(message~ : String)
+}
+
+pub(all) suberror PermissionError {
+  PermissionError(message~ : String)
+}
+
+pub(all) suberror PluginProcessError {
+  PluginProcessError(message~ : String)
 }
 
 pub(all) suberror RegistryError {
@@ -55,6 +91,20 @@ pub fn Manifest::id(Self) -> String
 pub fn Manifest::permissions(Self) -> Array[String]
 pub fn Manifest::plugin_type(Self) -> String
 pub fn Manifest::version(Self) -> String
+
+pub struct PluginProcess {
+  manifest : Manifest
+  child : @process.Process
+  client : @ipc.IpcClient
+  socket_path : String
+  mut next_id : Int32
+}
+pub async fn PluginProcess::call(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise PluginProcessError
+pub fn PluginProcess::is_running(Self) -> Bool
+pub fn PluginProcess::manifest(Self) -> Manifest
+pub fn PluginProcess::socket_path(Self) -> String
+pub async fn PluginProcess::stop(Self) -> Unit
+pub async fn PluginProcess::wait(Self) -> Int32
 
 pub struct PluginRecord {
   manifest : Manifest
