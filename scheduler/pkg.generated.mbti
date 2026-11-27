@@ -1,0 +1,100 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/scheduler"
+
+import {
+  "aoye/yanxin/foundation/storage",
+}
+
+// Values
+pub fn local_parts(Double, Int32) -> (Int64, Int64, Int64, Int64, Int64, Int64)
+
+pub fn scheduler_migration() -> @storage.Migration
+
+// Errors
+pub(all) suberror CronError {
+  CronError(message~ : String)
+}
+
+pub(all) suberror JobError {
+  JobError(message~ : String)
+}
+
+pub(all) suberror WindowError {
+  WindowError(message~ : String)
+}
+
+// Types and methods
+pub struct Cron {
+  minutes : Array[Int32]
+  hours : Array[Int32]
+  days : Array[Int32]
+  months : Array[Int32]
+  weekdays : Array[Int32]
+  day_restricted : Bool
+  weekday_restricted : Bool
+}
+pub fn Cron::days(Self) -> Array[Int32]
+pub fn Cron::hours(Self) -> Array[Int32]
+pub fn Cron::matches(Self, Double, Int32) -> Bool
+pub fn Cron::minutes(Self) -> Array[Int32]
+pub fn Cron::months(Self) -> Array[Int32]
+pub fn Cron::next_after(Self, Double, Int32) -> Double?
+pub fn Cron::parse(String) -> Self raise CronError
+pub fn Cron::weekdays(Self) -> Array[Int32]
+
+pub struct Job {
+  id : String
+  name : String
+  kind : JobKind
+  spec : String
+  payload : String
+  window_json : String
+  enabled : Bool
+  next_fire_at : Double?
+  last_fired_at : Double?
+}
+pub fn Job::enabled(Self) -> Bool
+pub fn Job::id(Self) -> String
+pub fn Job::in_window(Self, Double, Int32) -> Bool raise JobError
+pub fn Job::kind(Self) -> JobKind
+pub fn Job::last_fired_at(Self) -> Double?
+pub fn Job::name(Self) -> String
+pub fn Job::next_fire(Self, Double, Int32) -> Double? raise JobError
+pub fn Job::next_fire_at(Self) -> Double?
+pub fn Job::payload(Self) -> String
+pub fn Job::spec(Self) -> String
+pub fn Job::window_json(Self) -> String
+
+pub(all) enum JobKind {
+  Cron
+  Interval
+  Once
+}
+pub fn JobKind::from_string(String) -> Self raise JobError
+pub fn JobKind::to_string(Self) -> String
+
+pub struct Scheduler {
+  db : @storage.Db
+  tz_offset_minutes : Int32
+}
+pub fn Scheduler::delete(Self, String) -> Unit raise JobError
+pub fn Scheduler::load(Self) -> Array[Job] raise JobError
+pub fn Scheduler::new(@storage.Db, tz_offset_minutes? : Int32) -> Self
+pub async fn Scheduler::run(Self, (Job) -> Unit, poll_interval_ms? : Int32) -> Unit
+pub fn Scheduler::save(Self, Job) -> Unit raise JobError
+pub fn Scheduler::tz_offset_minutes(Self) -> Int32
+
+pub struct Window {
+  start_minutes : Int32
+  end_minutes : Int32
+  days : Array[Int32]
+}
+pub fn Window::contains(Self, Double, Int32) -> Bool
+pub fn Window::days(Self) -> Array[Int32]
+pub fn Window::end_minutes(Self) -> Int32
+pub fn Window::parse(String) -> Self raise WindowError
+pub fn Window::start_minutes(Self) -> Int32
+
+// Type aliases
+
+// Traits
