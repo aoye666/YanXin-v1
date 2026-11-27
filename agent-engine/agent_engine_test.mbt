@@ -341,3 +341,207 @@ async test "压缩：记录 → 列出 → 回滚" {
   assert_eq(outcome, "rejected")
   drop_db(db)
 }
+
+///|
+test "任务状态机：合法与非法转移" {
+  // 合法
+  assert_true(@agent-engine.Pending.can_transition(@agent-engine.Running))
+  assert_true(@agent-engine.Pending.can_transition(@agent-engine.Cancelled))
+  assert_true(@agent-engine.Running.can_transition(@agent-engine.Done))
+  assert_true(@agent-engine.Running.can_transition(@agent-engine.Failed))
+  assert_true(@agent-engine.Running.can_transition(@agent-engine.Paused))
+  assert_true(@agent-engine.Running.can_transition(@agent-engine.Cancelled))
+  assert_true(@agent-engine.Paused.can_transition(@agent-engine.Running))
+  assert_true(@agent-engine.Paused.can_transition(@agent-engine.Cancelled))
+  // 非法
+  assert_false(@agent-engine.Pending.can_transition(@agent-engine.Done))
+  assert_false(@agent-engine.Pending.can_transition(@agent-engine.Paused))
+  assert_false(@agent-engine.Done.can_transition(@agent-engine.Running))
+  assert_false(@agent-engine.Failed.can_transition(@agent-engine.Running))
+  assert_false(@agent-engine.Cancelled.can_transition(@agent-engine.Running))
+}
+
+///|
+async test "任务：创建 → 转移 → 运行记录" {
+  let db = temp_db("task")
+  let _ = @agent-engine.Agent::create(db, "/tmp/yanxin-ae-task", "t1", "任务") catch {
+    _ => fail("创建 Agent 失败")
+  }
+  let task = @agent-engine.Task::create(db, "t1", None, "跑测试", "/tmp/ws") catch {
+    _ => fail("创建任务失败")
+  }
+  assert_eq(task.state().to_string(), "pending")
+  @agent-engine.Task::transition(db, task.id(), @agent-engine.Running) catch {
+    _ => fail("转移失败")
+  }
+  let loaded = @agent-engine.Task::find(db, task.id()) catch {
+    _ => fail("查询任务失败")
+  }
+  match loaded {
+    Some(value) => assert_eq(value.state().to_string(), "running")
+    None => fail("任务不存在")
+  }
+  let run_id = @agent-engine.Task::start_run(db, task.id(), 1) catch {
+    _ => fail("记录运行开始失败")
+  }
+  @agent-engine.Task::finish_run(db, run_id, 0, "完成") catch {
+    _ => fail("记录运行结束失败")
+  }
+  @agent-engine.Task::transition(db, task.id(), @agent-engine.Done) catch {
+    _ => fail("完成转移失败")
+  }
+  // 终态不能再转移
+  let outcome = try {
+    @agent-engine.Task::transition(db, task.id(), @agent-engine.Running) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
+  drop_db(db)
+}
+
+///|
+test "审批门：normal 下读/写放行、危险需批准" {
+  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
+  assert_true(gate.decide(@agent-engine.Read, "ls") is @agent-engine.Allow)
+  assert_true(gate.decide(@agent-engine.Write, "write") is @agent-engine.Allow)
+  assert_true(
+    gate.decide(@agent-engine.Dangerous, "rm -rf")
+    is @agent-engine.NeedsApproval(_),
+  )
+}
+
+///|
+test "审批门：plan 下写需批准" {
+  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Plan)
+  assert_true(gate.decide(@agent-engine.Read, "ls") is @agent-engine.Allow)
+  assert_true(
+    gate.decide(@agent-engine.Write, "write") is @agent-engine.NeedsApproval(_),
+  )
+}
+
+///|
+test "审批门：deny 下写被拒绝" {
+  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Deny)
+  assert_true(gate.decide(@agent-engine.Read, "ls") is @agent-engine.Allow)
+  assert_true(
+    gate.decide(@agent-engine.Write, "write") is @agent-engine.Deny(_),
+  )
+  assert_true(
+    gate.decide(@agent-engine.Dangerous, "rm") is @agent-engine.Deny(_),
+  )
+}
+
+///|
+test "审批门：命令解析" {
+  assert_true(@agent-engine.parse_command("/plan") is Some(@agent-engine.Plan))
+  assert_true(
+    @agent-engine.parse_command("/normal") is Some(@agent-engine.Normal),
+  )
+  assert_true(
+    @agent-engine.parse_command("/approval") is Some(@agent-engine.Approval),
+  )
+  assert_true(@agent-engine.parse_command("/deny") is Some(@agent-engine.Deny))
+  assert_true(@agent-engine.parse_command("你好") is None)
+}
+
+///|
+test "工具调用解析：从 OpenAI 形状取 id/name/arguments" {
+  let call = @json.parse(
+    (
+      #|{"id":"call_1","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}}
+    ),
+  )
+  let (id, name, args) = @agent-engine.parse_tool_call(call) catch {
+    _ => fail("解析工具调用失败")
+  }
+  assert_eq(id, "call_1")
+  assert_eq(name, "shell")
+  assert_eq(args.stringify(), "{\"cmd\":\"ls\"}")
+}
+
+///|
+async test "Agent 循环：假上游下跑通一次对话" {
+  @async.with_task_group(group => {
+    let upstream = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+    let upstream_port = upstream.addr.port()
+    group.spawn_bg(() => {
+      let (conn, _) = upstream.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let _request = sc.read_request() catch { _ => return }
+      sc.skip_request_body() catch {
+        _ => ()
+      }
+      let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+      headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+      sc.send_response(200, "OK", extra_headers=headers) catch {
+        _ => return
+      }
+      let body =
+        #|{"choices":[{"message":{"content":"你好呀"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}
+      sc.write(@utf8.encode(body)) catch {
+        _ => ()
+      }
+      sc.end_response() catch {
+        _ => ()
+      }
+      sc.close()
+      upstream.close()
+    })
+    @async.sleep(100)
+    let upstream_base = "http://127.0.0.1:" + upstream_port.to_string() + "/v1"
+    let gateway = @llm-gateway.parse_gateway_config(
+      @json.parse(
+        "{\"llm\":{\"providers\":[{\"name\":\"a\",\"base_url\":\"" +
+        upstream_base +
+        "\",\"key_ref\":\"k\",\"models\":[\"m1\"]}],\"models\":{\"default\":[{\"provider\":\"a\",\"model\":\"m1\"}]}}}",
+      ),
+    ) catch {
+      _ => fail("解析网关配置失败")
+    }
+    let db = temp_db("loop")
+    let agent = @agent-engine.Agent::create(
+      db, "/tmp/yanxin-ae-loop", "loop1", "循环",
+    ) catch {
+      _ => fail("创建 Agent 失败")
+    }
+    let session = @agent-engine.Session::open(
+      db, "loop1", "qq", "u1", "companion",
+    ) catch {
+      _ => fail("打开会话失败")
+    }
+    let mode = @agent-engine.Mode::builtin(@agent-engine.Companion)
+    let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
+    let tools : Map[String, @agent-engine.RegisteredTool] = Map([])
+    let reply = @agent-engine.run_once(
+      db,
+      gateway,
+      fn(_) { "" },
+      agent,
+      session,
+      mode,
+      gate,
+      tools,
+      "你好",
+      @agent-engine.LoopConfig::new("default"),
+    ) catch {
+      _ => fail("Agent 循环失败")
+    }
+    assert_eq(reply.content(), "你好呀")
+    assert_eq(reply.tool_calls(), 0)
+    assert_eq(reply.turns(), 0)
+    assert_eq(reply.input_tokens(), 5)
+    assert_eq(reply.output_tokens(), 3)
+    // 用户消息 + 助手回复 都落库了
+    let messages = @agent-engine.Session::tail(db, session.id()) catch {
+      _ => fail("读取消息失败")
+    }
+    assert_eq(messages.length(), 2)
+    assert_eq(messages[0].content, "你好")
+    assert_eq(messages[1].content, "你好呀")
+    drop_db(db)
+  })
+}

@@ -64,19 +64,19 @@
 
 ## Phase 3: 任务、审批与循环
 
-- [ ] Task 09: 任务状态机与运行记录
+  - [x] Task 09: 任务状态机与运行记录
   - Acceptance: 状态机全覆盖；非法转移报错；运行记录含 attempt / 起止 / 退出码 / 摘要。
   - Verify: 全转移表驱动；非法转移断言。
   - Files: `agent-engine/task.mbt`, `agent-engine/task_test.mbt`.
   - Deps: Task 01. Scope: M.
 
-- [ ] Task 10: 审批门
+  - [x] Task 10: 审批门
   - Acceptance: `/plan` `/approval` `/deny` `/normal` 四态语义正确；危险操作进审计。
   - Verify: 四态互转；审计记录存在。
   - Files: `agent-engine/approval.mbt`, `agent-engine/approval_test.mbt`.
   - Deps: Task 09. Scope: M.
 
-- [ ] Task 11: Agent 循环
+  - [x] Task 11: Agent 循环
   - Acceptance: 组装 → 调模型 → 执行工具 → 落库；假上游下跑通。
   - Verify: 假上游 + 假工具；断言消息序列与 usage。
   - Files: `agent-engine/loop.mbt`, `agent-engine/loop_test.mbt`.
