@@ -10,6 +10,8 @@ pub fn agent_dir(String) -> String
 
 pub fn boot_content() -> String
 
+pub fn boot_done_path(String) -> String
+
 pub fn boot_path(String) -> String
 
 pub fn builtin_manifest() -> PackageManifest
@@ -37,6 +39,8 @@ pub fn persona_files() -> Array[(String, String)]
 pub fn persona_path(String, String) -> String
 
 pub fn satisfies(String, String) -> Bool raise PackageError
+
+pub async fn should_write_boot(String) -> Bool
 
 pub fn validate_manifest(PackageManifest, String) -> Unit raise PackageError
 
