@@ -41,10 +41,10 @@ HTTP 服务与登录集成测试。**SSE HTTP 流、WebSocket 终端、对话/�
 
 ## 已知缺口（按优先级）
 
-1. SSE 的 HTTP 流端点（`/api/events/logs` 等）未实现，只有内存 `SseHub`。
-2. WebSocket 终端端点未实现，`TerminalBridge` 已就绪。
-3. 对话 / 任务 / 定时的完整 CRUD（当前只读列表或 501）。
-4. Provider / Plugin / File 的真实数据聚合。
+1. SSE 端点已接线（`/api/events/*` 返回 connected + 心跳），真实事件源待接 `SseHub`。
+2. WebSocket 终端端点已接线（`/ws/terminal`，`spawn/input/read/close`），实机 PTY 验证待补（容器沙箱 `EACCES`）。
+3. 对话发送 / 任务创建 / 取消未接 `agent-engine` 的异步循环；会话 / 消息 / 任务列表只读已实现。
+4. Provider / Plugin / File 列表目前是骨架查询，`files.mbt` 的真实读写尚未挂到 `/api/files`。
 5. 真实浏览器验收（登录、导航、页面）——无头环境需用户手工验证。
 
 ## 下一模块入口

@@ -39,16 +39,16 @@
 
 ## 已知偏差
 
-1. **SSE 仅纯逻辑**：`SseHub` 已实现订阅/发布，但尚未接到 HTTP 响应流（`/api/events/*` 未提供）。
-2. **WebSocket 终端未接线**：`TerminalBridge` 纯逻辑完成，WebSocket 端点未开放。
-3. **对话 / 任务 / 定时保存 API 未实现**：当前为列表骨架或 501，等下一步补。
-4. **Provider / 插件 / 文件 / 任务的完整数据聚合**：依赖各模块的 DB 表与 API，当前只做骨架查询（表不存在返回空）。
+1. **SSE 为骨架**：`/api/events/logs|tasks|chat` 已认证并返回 `text/event-stream`（connected + 心跳），但真实事件源（日志流 / 任务轨迹 / 聊天 chunk）尚未接到 `SseHub`。
+2. **WebSocket 终端已接线但未端到端验收**：`/ws/terminal` 支持 `{op:spawn|input|read|close}`，容器沙箱 PTY `EACCES`，实机验证待补。
+3. **对话 / 任务 API 只读**：会话 / 消息 / 任务列表已实现；发送消息与任务创建 / 取消未接 agent-engine 的异步循环。
+4. **Provider / 插件 / 文件列表**：当前为骨架查询（表不存在返回空）；文件真实读写通过 `files.mbt` 提供但未接 `/api/files`。
 5. **真实浏览器交互未验收**：开发机无浏览器，页面点击 / 导航为人工验收项。
-6. **PTY 在容器沙箱内 `EACCES`**：宿主机可用；测试只覆盖「不存在会话报错」。
+6. **PTY 在容器沙箱内 `EACCES`**：宿主机可用；测试只覆盖「不存在会话报错」与 WS 代码路径。
 
 ## 下一步
 
-1. 接线 SSE（日志 / 任务轨迹 / 聊天流）。
-2. 接线 WebSocket 终端。
-3. 补对话 / 任务 / 定时的完整 CRUD API。
+1. 把 SSE 接到真实事件源（日志 / 任务轨迹 / 聊天 chunk）。
+2. 对话发送与任务创建接 agent-engine。
+3. `/api/files` 接 `files.mbt`、Provider / 插件完整聚合。
 4. 真实浏览器验收（登录、导航、各页面）。

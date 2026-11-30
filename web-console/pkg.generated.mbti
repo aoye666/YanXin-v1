@@ -100,6 +100,7 @@ pub struct ConsoleApp {
   db : @storage.Db
   auth : AuthStore
   data_dir : String
+  terminal : TerminalBridge
 }
 pub fn ConsoleApp::new(@storage.Db, data_dir? : String) -> Self
 

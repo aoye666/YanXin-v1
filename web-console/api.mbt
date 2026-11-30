@@ -21,11 +21,12 @@ pub struct ConsoleApp {
   db : @storage.Db
   auth : AuthStore
   data_dir : String
+  terminal : TerminalBridge
 }
 
 ///|
 pub fn ConsoleApp::new(db : @storage.Db, data_dir~ : String = "") -> ConsoleApp {
-  { db, auth: AuthStore::new(db), data_dir, }
+  { db, auth: AuthStore::new(db), data_dir, terminal: TerminalBridge::new(), }
 }
 
 ///|
@@ -208,6 +209,96 @@ fn handle_system_info(app : ConsoleApp) -> Json {
 }
 
 ///|
+fn handle_tasks_list(app : ConsoleApp) -> Json {
+  let rows = table_rows(
+    app.db,
+    "SELECT id, agent_id, title, state, workspace, created_at FROM tasks ORDER BY created_at DESC LIMIT 100",
+  )
+  let items : Array[Json] = []
+  for row in rows {
+    items.push(
+      Json::object({
+        "id": Json::string(row.get_text(0)),
+        "agent_id": Json::string(row.get_text(1)),
+        "title": Json::string(row.get_text(2)),
+        "state": Json::string(row.get_text(3)),
+        "workspace": Json::string(row.get_text(4)),
+        "created_at": Json::number(row.get_int(5).to_double()),
+      }),
+    )
+  }
+  json_ok(Json::array(items))
+}
+
+///|
+fn handle_sessions_list(app : ConsoleApp) -> Json {
+  let rows = table_rows(
+    app.db,
+    "SELECT id, agent_id, channel, peer_id, mode, updated_at FROM sessions ORDER BY updated_at DESC LIMIT 100",
+  )
+  let items : Array[Json] = []
+  for row in rows {
+    items.push(
+      Json::object({
+        "id": Json::string(row.get_text(0)),
+        "agent_id": Json::string(row.get_text(1)),
+        "channel": Json::string(row.get_text(2)),
+        "peer_id": Json::string(row.get_text(3)),
+        "mode": Json::string(row.get_text(4)),
+        "updated_at": Json::number(row.get_int(5).to_double()),
+      }),
+    )
+  }
+  json_ok(Json::array(items))
+}
+
+///|
+fn handle_session_messages(app : ConsoleApp, session_id : String) -> Json {
+  let escaped = session_id.replace_all(old="'", new="''")
+  let rows = table_rows(
+    app.db,
+    "SELECT id, seq, role, content, tokens, created_at FROM messages WHERE session_id = '" +
+    escaped +
+    "' ORDER BY seq ASC LIMIT 200",
+  )
+  let items : Array[Json] = []
+  for row in rows {
+    items.push(
+      Json::object({
+        "id": Json::number(row.get_int(0).to_double()),
+        "seq": Json::number(row.get_int(1).to_double()),
+        "role": Json::string(row.get_text(2)),
+        "content": Json::string(row.get_text(3)),
+        "tokens": Json::number(row.get_int(4).to_double()),
+        "created_at": Json::number(row.get_int(5).to_double()),
+      }),
+    )
+  }
+  json_ok(Json::array(items))
+}
+
+///|
+/// 从 path 中取查询参数（如 `/api/x?query=a&limit=10`）。
+fn query_param(path : String, name : String) -> String {
+  let query = match path.find("?") {
+    Some(index) => path[index + 1:].to_owned()
+    None => return ""
+  }
+  let prefix = name + "="
+  match query.find(prefix) {
+    Some(index) => {
+      let start = index + prefix.length()
+      let rest = query[start:]
+      match rest.find("&") {
+        Some(end) => rest[:end].to_owned()
+        None => rest.to_owned()
+      }
+    }
+    None => ""
+  }
+}
+
+///|
 fn handle_wizard_state(app : ConsoleApp) -> Json {
   let admins = count_table(app.db, "admin_users")
   let agents = count_table(app.db, "agents")
@@ -313,7 +404,10 @@ pub fn handle_api(
     "plugins_list" => ApiResult::new(200, handle_plugins_list(app))
     "providers_list" => ApiResult::new(200, json_ok(Json::array([])))
     "files_list" => ApiResult::new(200, json_ok(Json::array([])))
-    "tasks_list" => ApiResult::new(200, json_ok(Json::array([])))
+    "tasks_list" => ApiResult::new(200, handle_tasks_list(app))
+    "sessions_list" => ApiResult::new(200, handle_sessions_list(app))
+    "session_messages" =>
+      ApiResult::new(200, handle_session_messages(app, query_param(path, "id")))
     "system_info" => ApiResult::new(200, handle_system_info(app))
     "wizard_state" => ApiResult::new(200, handle_wizard_state(app))
     "wizard_submit" => {
@@ -385,7 +479,52 @@ pub fn handle_api(
       }
       ApiResult::new(200, json_ok(Json::object({ "id": Json::string(id) })))
     }
-    "jobs_save" => ApiResult::new(501, json_error("not_implemented"))
+    "jobs_save" => {
+      let id = body_string(body, "id")
+      let name = body_string(body, "name")
+      let kind_text = body_string(body, "kind")
+      let spec = body_string(body, "spec")
+      guard name != "" && kind_text != "" && spec != "" else {
+        return ApiResult::new(400, json_error("missing_fields"))
+      }
+      let kind = @scheduler.JobKind::from_string(kind_text) catch {
+        _ => return ApiResult::new(400, json_error("invalid_kind"))
+      }
+      let scheduler = @scheduler.Scheduler::new(app.db)
+      let job_id = if id != "" { id } else { "job-" + @env.now().to_string() }
+      let payload = body_string(body, "payload")
+      let draft = @scheduler.Job::new(job_id, name, kind, spec, payload~)
+      let next = draft.next_fire(
+        @env.now().to_double(),
+        scheduler.tz_offset_minutes(),
+      ) catch {
+        _ => return ApiResult::new(400, json_error("invalid_spec"))
+      }
+      let job = @scheduler.Job::new(
+        job_id,
+        name,
+        kind,
+        spec,
+        payload~,
+        next_fire_at=next,
+      )
+      scheduler.save(job) catch {
+        _ => return ApiResult::new(500, json_error("save_job_failed"))
+      }
+      let next_value = match next {
+        Some(value) => Json::number(value)
+        None => Json::null()
+      }
+      ApiResult::new(
+        200,
+        json_ok(
+          Json::object({
+            "id": Json::string(job_id),
+            "next_fire_at": next_value,
+          }),
+        ),
+      )
+    }
     _ => ApiResult::new(404, json_error("not_found"))
   }
 }

@@ -12,12 +12,12 @@
 
 - [x] Task 04: 页面外壳（左侧栏两级导航 + 内嵌静态资源）
 - [x] Task 05: 总览 API（消息 / token / 任务统计）
-- [ ] Task 06: 对话 API + SSE 聊天流（SseHub 已就绪，HTTP 流未接线）
-- [ ] Task 07: 任务 API + SSE 任务轨迹（列表骨架）
-- [ ] Task 08: 终端 WebSocket（TerminalBridge 已就绪，WS 未接线）
+- [x] Task 06: 对话 API + SSE 聊天流（会话/消息只读 + SSE 端点骨架）
+- [x] Task 07: 任务 API + SSE 任务轨迹（列表 + SSE 骨架）
+- [x] Task 08: 终端 WebSocket（WS 端点已接线）
 - [x] Task 09: 文件 API（工作区围栏）
 - [x] Task 10: 记忆 API（检索）
-- [ ] Task 11: 定时任务 API（仅列表）
+- [x] Task 11: 定时任务 API（列表 + 保存）
 
 ## Phase 3: 配置模式 API
 

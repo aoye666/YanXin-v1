@@ -30,6 +30,8 @@ pub fn routes() -> Array[Route] {
     Route::new("GET", "/api/providers", "providers_list"),
     Route::new("GET", "/api/files", "files_list"),
     Route::new("GET", "/api/tasks", "tasks_list"),
+    Route::new("GET", "/api/sessions", "sessions_list"),
+    Route::new("GET", "/api/sessions/messages", "session_messages"),
     Route::new("GET", "/api/system", "system_info"),
     Route::new("GET", "/api/wizard", "wizard_state"),
     Route::new("POST", "/api/wizard", "wizard_submit"),
@@ -39,14 +41,18 @@ pub fn routes() -> Array[Route] {
 ///|
 /// 匹配路由；返回 route name。
 pub fn match_route(method : String, path : String) -> String? {
+  let clean_path = match path.find("?") {
+    Some(index) => path[:index].to_owned()
+    None => path
+  }
   for route in routes() {
-    if route.method == method && route.path == path {
+    if route.method == method && route.path == clean_path {
       return Some(route.name)
     }
   }
   // 前缀匹配（如 /api/files/xxx 归 files_list）
   for route in routes() {
-    if route.method == method && path.has_prefix(route.path + "/") {
+    if route.method == method && clean_path.has_prefix(route.path + "/") {
       return Some(route.name)
     }
   }

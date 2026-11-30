@@ -120,3 +120,35 @@ async test "server：handle_http_request 解析 POST body 登录" {
   assert_eq(result.status, 200)
   assert_true(result.body.contains("\"ok\":true"))
 }
+
+///|
+async test "server：SSE 端点认证并返回事件流" {
+  let db = temp_db("sse")
+  let app = @web-console.ConsoleApp::new(db)
+  app.auth.set_admin("admin", "pw") catch {
+    _ => fail("设置管理员失败")
+  }
+  let token = app.auth.create_session("admin") catch {
+    _ => fail("创建会话失败")
+  }
+  let server = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let port = server.addr.port()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      @web-console.serve_once(app, server) catch {
+        _ => ()
+      }
+    })
+    @async.sleep(50)
+    let headers : @http.Headers = Map([])
+    headers[@http.CaseInsensitiveString("cookie")] = "yanxin_session=" + token
+    let (response, body) = @http.get(
+      "http://127.0.0.1:\{port}/api/events/logs",
+      headers~,
+    ) catch {
+      _ => fail("SSE 请求失败")
+    }
+    assert_eq(response.code, 200)
+    assert_true(body.text().contains("event: connected"))
+  })
+}
