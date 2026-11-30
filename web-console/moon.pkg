@@ -1,6 +1,9 @@
 import {
+  "aoye/yanxin/agent-engine",
   "aoye/yanxin/foundation/audit",
+  "aoye/yanxin/foundation/config",
   "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
   "aoye/yanxin/foundation/process",
   "aoye/yanxin/scheduler",
   "aoye/yanxin/foundation/secrets",

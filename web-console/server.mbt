@@ -145,7 +145,7 @@ fn header_value(headers : @http.Headers, name : String) -> String {
 
 ///|
 /// 纯 HTTP 请求处理（便于单测，不含网络）。
-pub fn handle_http_request(
+pub async fn handle_http_request(
   app : ConsoleApp,
   method : String,
   path : String,

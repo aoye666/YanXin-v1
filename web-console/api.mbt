@@ -332,7 +332,7 @@ fn require_csrf(cookie : String, csrf : String) -> Bool {
 ///
 /// `cookie` 是原始 `Cookie` 头；`csrf` 是 `X-CSRF-Token`；
 /// `ip` 用于登录限流。
-pub fn handle_api(
+pub async fn handle_api(
   app : ConsoleApp,
   method : String,
   path : String,
@@ -478,6 +478,51 @@ pub fn handle_api(
         _ => return ApiResult::new(500, json_error("save_account_failed"))
       }
       ApiResult::new(200, json_ok(Json::object({ "id": Json::string(id) })))
+    }
+    "chat_send" => {
+      let agent_id = body_string(body, "agent_id")
+      let peer_id = body_string(body, "peer_id")
+      let content = body_string(body, "content")
+      let mode_name = body_string(body, "mode")
+      let mode_value = if mode_name == "" { "companion" } else { mode_name }
+      let failures : Array[String] = []
+      let outcome : ChatOutcome? = try {
+        let value = send_message(
+          app.db,
+          app.data_dir,
+          agent_id,
+          peer_id,
+          content,
+          mode_name=mode_value,
+        ) catch {
+          e => raise e
+        }
+        Some(value)
+      } catch {
+        ChatError(message~) => {
+          failures.push(message)
+          None
+        }
+        _ => {
+          failures.push("chat_failed")
+          None
+        }
+      }
+      match outcome {
+        Some(value) => ApiResult::new(200, json_ok(value.to_json()))
+        None => {
+          let reason = if failures.length() > 0 {
+            failures[0]
+          } else {
+            "chat_failed"
+          }
+          if reason == "no_provider" {
+            ApiResult::new(503, json_error("no_provider"))
+          } else {
+            ApiResult::new(400, json_error(reason))
+          }
+        }
+      }
     }
     "jobs_save" => {
       let id = body_string(body, "id")

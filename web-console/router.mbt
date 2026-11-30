@@ -32,6 +32,7 @@ pub fn routes() -> Array[Route] {
     Route::new("GET", "/api/tasks", "tasks_list"),
     Route::new("GET", "/api/sessions", "sessions_list"),
     Route::new("GET", "/api/sessions/messages", "session_messages"),
+    Route::new("POST", "/api/chat/send", "chat_send"),
     Route::new("GET", "/api/system", "system_info"),
     Route::new("GET", "/api/wizard", "wizard_state"),
     Route::new("POST", "/api/wizard", "wizard_submit"),

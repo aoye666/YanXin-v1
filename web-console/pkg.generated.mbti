@@ -4,6 +4,7 @@ package "aoye/yanxin/web-console"
 import {
   "aoye/yanxin/foundation/process",
   "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
   "moonbitlang/core/json",
@@ -24,9 +25,9 @@ pub fn console_migration() -> @storage.Migration
 
 pub fn format_sse(String, @json.Json) -> String
 
-pub fn handle_api(ConsoleApp, String, String, @json.Json, cookie? : String, csrf? : String, ip? : String) -> ApiResult raise ConsoleError
+pub async fn handle_api(ConsoleApp, String, String, @json.Json, cookie? : String, csrf? : String, ip? : String) -> ApiResult raise ConsoleError
 
-pub fn handle_http_request(ConsoleApp, String, String, Map[@http.CaseInsensitiveString, String], String) -> HttpResult raise ConsoleError
+pub async fn handle_http_request(ConsoleApp, String, String, Map[@http.CaseInsensitiveString, String], String) -> HttpResult raise ConsoleError
 
 pub fn hash_password(String, String) -> String
 
@@ -35,6 +36,8 @@ pub fn json_error(String) -> @json.Json
 pub fn json_ok(@json.Json) -> @json.Json
 
 pub async fn list_files(String, String) -> Array[@json.Json] raise ConsoleError
+
+pub async fn load_gateway(String) -> @llm-gateway.GatewayConfig?
 
 pub fn make_salt(String) -> String
 
@@ -56,6 +59,10 @@ pub fn routes() -> Array[Route]
 
 pub fn security_headers() -> Map[String, String]
 
+pub async fn send_message(@storage.Db, String, String, String, String, mode_name? : String) -> ChatOutcome raise ChatError
+
+pub async fn send_message_or_error(@storage.Db, String, String, String, String, mode_name? : String) -> SendResult raise ChatError
+
 pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
 
 pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
@@ -63,6 +70,10 @@ pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
 pub fn workbench_nav() -> Array[NavItem]
 
 // Errors
+pub(all) suberror ChatError {
+  ChatError(message~ : String)
+}
+
 pub(all) suberror ConsoleError {
   ConsoleError(message~ : String)
 }
@@ -98,6 +109,15 @@ pub fn AuthStore::set_admin(Self, String, String) -> Unit raise ConsoleError
 pub fn AuthStore::verify(Self, String, String) -> Bool raise ConsoleError
 pub fn AuthStore::verify_session(Self, String) -> Bool raise ConsoleError
 
+pub struct ChatOutcome {
+  session_id : String
+  content : String
+  input_tokens : Int32
+  output_tokens : Int32
+  tool_calls : Int32
+}
+pub fn ChatOutcome::to_json(Self) -> @json.Json
+
 pub struct ConsoleApp {
   db : @storage.Db
   auth : AuthStore
@@ -127,6 +147,11 @@ pub struct Route {
   name : String
 }
 pub fn Route::new(String, String, String) -> Self
+
+pub(all) enum SendResult {
+  Sent(ChatOutcome)
+  Failed(String)
+}
 
 pub struct SseHub {
   subscribers : Map[String, Array[String]]
