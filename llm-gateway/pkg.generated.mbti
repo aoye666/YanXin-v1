@@ -14,11 +14,15 @@ pub fn backoff_ms(Int32, Int32, cap? : Int32) -> Int32
 
 pub fn build_chat_body(ChatRequest, String) -> @json.Json
 
+pub fn build_embeddings_body(String, @json.Json) -> @json.Json
+
 pub async fn chat_once(String, String, ChatRequest, String, timeout_ms? : Int32) -> ChatResult raise LlmError
 
 pub fn chat_payload(ChatResult, String) -> @json.Json
 
 pub async fn chat_stream(String, String, ChatRequest, String, timeout_ms? : Int32) -> Array[String] raise LlmError
+
+pub async fn chat_with_retry(GatewayConfig, (String) -> String, String, ChatRequest, max_attempts? : Int32) -> ChatResult raise LlmError
 
 pub async fn chat_with_route(GatewayConfig, (String) -> String, String, ChatRequest) -> ChatResult raise LlmError
 
@@ -28,6 +32,10 @@ pub fn classify_path(String) -> RouteKind
 
 pub fn delta_of(@json.Json) -> StreamDelta
 
+pub async fn embeddings_once(String, String, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise LlmError
+
+pub async fn embeddings_with_route(GatewayConfig, (String) -> String, String, @json.Json) -> @json.Json raise LlmError
+
 pub fn error_from_status(Int32, String, retry_after_ms? : Int32) -> LlmError
 
 pub fn estimate_tokens(String) -> Int32
@@ -36,6 +44,8 @@ pub fn find_provider(GatewayConfig, String) -> ProviderConfig raise LlmError
 
 pub async fn handle_request(GatewayConfig, (String) -> String, @storage.Db?, @http.Request, @http.ServerConnection) -> Unit
 
+pub fn has_model_alias(GatewayConfig, String) -> Bool
+
 pub fn is_retryable_status(Int32) -> Bool
 
 pub fn models_payload(GatewayConfig) -> @json.Json
@@ -43,6 +53,8 @@ pub fn models_payload(GatewayConfig) -> @json.Json
 pub fn parse_chat_request(@json.Json) -> (String, Array[@json.Json], Array[@json.Json], Bool) raise LlmError
 
 pub fn parse_chat_response(@json.Json, String) -> ChatResult raise LlmError
+
+pub fn parse_embeddings_request(@json.Json) -> (String, @json.Json) raise LlmError
 
 pub fn parse_gateway_config(@json.Json) -> GatewayConfig raise GatewayConfigError
 

@@ -73,10 +73,40 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
     db.close()
     println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
   }
-  let key_lookup = fn(_ref : String) -> String { "" }
+  let key_lookup = fn(reference : String) -> String { lookup_key(reference) }
   server.run_forever((request, _reader, conn) => {
     @llm-gateway.handle_request(config, key_lookup, Some(db), request, conn)
   })
+}
+
+///
+/// 解析 provider 密钥：优先读环境变量 `YANXIN_KEY_<REF>`（大写、非字母数字转 `_`），
+/// 其次读 `YANXIN_KEY`（单 provider 场景），都没有则返回空串。
+//
+
+///|
+/// 真实密钥不进配置文件；环境变量由 systemd / Docker secret 注入。
+fn lookup_key(reference : String) -> String {
+  let upper = reference.to_upper()
+  let mut env_name = "YANXIN_KEY_"
+  for ch in upper {
+    let is_alnum = (ch >= 'a' && ch <= 'z') ||
+      (ch >= 'A' && ch <= 'Z') ||
+      (ch >= '0' && ch <= '9')
+    if is_alnum {
+      env_name = env_name + ch.to_string()
+    } else {
+      env_name = env_name + "_"
+    }
+  }
+  match @env.get_env_var(env_name) {
+    Some(value) => value
+    None =>
+      match @env.get_env_var("YANXIN_KEY") {
+        Some(value) => value
+        None => ""
+      }
+  }
 }
 
 ///|

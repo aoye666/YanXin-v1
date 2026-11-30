@@ -173,13 +173,36 @@ pub async fn handle_request(
       return
     }
     Embeddings => {
-      error_response(
-        conn,
-        501,
-        "Not Implemented",
-        "embedding 尚未实现",
-        error_type="not_implemented",
-      )
+      let body_text = conn.read_all() catch { _ => "" }
+      let body = @json.parse(body_text.text()) catch {
+        _ => {
+          error_response(conn, 400, "Bad Request", "请求体不是合法 JSON")
+          return
+        }
+      }
+      let (model, input) = parse_embeddings_request(body) catch {
+        error => {
+          error_response(conn, 400, "Bad Request", LlmError::message(error))
+          return
+        }
+      }
+      if !has_model_alias(config, model) {
+        error_response(
+          conn,
+          400,
+          "Bad Request",
+          "未知模型别名：" + model,
+          error_type="unknown_model",
+        )
+        return
+      }
+      let payload = embeddings_with_route(config, key_lookup, model, input) catch {
+        error => {
+          error_response(conn, 502, "Bad Gateway", LlmError::message(error))
+          return
+        }
+      }
+      json_response(conn, 200, "OK", payload)
       return
     }
     NotFound(_) => {
@@ -201,6 +224,16 @@ pub async fn handle_request(
         error_response(conn, 400, "Bad Request", LlmError::message(error))
         return
       }
+    }
+    if !has_model_alias(config, model) {
+      error_response(
+        conn,
+        400,
+        "Bad Request",
+        "未知模型别名：" + model,
+        error_type="unknown_model",
+      )
+      return
     }
     let chat_request = ChatRequest::new(model)
       .with_messages(messages)
