@@ -55,7 +55,7 @@ $ curl -s http://127.0.0.1:38201/v1/models
 2. ~~SIGTERM 不优雅退出~~ → B2 已修（`defer` 清理 + 信号归一），`serve_stop` / `gateway_stop` 正常打印。
 3. ~~`/v1/embeddings` 返回 501~~ → 已实现真实转发（`embeddings.mbt`）。
 4. ~~重试未实现~~ → `chat_with_retry` 按 `LlmError::retryable` + `backoff_ms` 重试；
-   **并发限流（`max_concurrency` 令牌桶）仍未接线**，当前只做超时与重试。
+   `max_concurrency` 已接 `Limiter` 信号量（a7772ce）。
 5. ~~key 查找是空实现~~ → `lookup_key` 读 `YANXIN_KEY_<REF>` / `YANXIN_KEY`；
    **vault 读取未接线**（vault 需解锁密码，属启动阶段决策）。
 6. ~~provider 的 `models` 未参与路由~~ → 端点层校验别名（`has_model_alias`），
@@ -63,7 +63,7 @@ $ curl -s http://127.0.0.1:38201/v1/models
 
 仍存在：
 
-1. **并发限流未实现**：`max_concurrency` 仅在配置里，无令牌桶。
+1. ~~并发限流~~ → 已实现 `Limiter`（a7772ce）。
 2. **vault 密钥读取未接线**：只从环境变量取。
 3. **provider.models 严格校验未做**：别名候选可直接指向未声明模型。
 4. **人类 review 未完成**（账本最后一项）。
