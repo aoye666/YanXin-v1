@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/preset"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build_manifest() -> @json.Json
+
+pub fn persona_skeleton() -> Array[(String, String)]
+
+pub fn should_destroy_boot(Bool) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
