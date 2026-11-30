@@ -64,6 +64,20 @@ async fn command_console(args : Array[String]) -> Unit {
     }
   }
   let app = @web-console.ConsoleApp::new(db, data_dir=dirs.root)
+  // 首次启动：自动生成管理员账号，密码打印到控制台（只此一次）。
+  let admin_count = db.query_int("SELECT COUNT(*) FROM admin_users") catch {
+    _ => None
+  }
+  match admin_count {
+    Some(0L) => {
+      let password = @web-console.make_salt("admin")
+      app.auth.set_admin("admin", password) catch {
+        _ => ()
+      }
+      println("initial admin: admin / \{password}")
+    }
+    _ => ()
+  }
   let port = match arg_value(args, "--port") {
     Some(value) => @string.parse_int(value) catch { _ => 8787 }
     None => 8787

@@ -291,6 +291,7 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
   for name, value in security_headers() {
     response_headers[@http.CaseInsensitiveString(name)] = value
   }
+  response_headers[@http.CaseInsensitiveString("Content-Type")] = result.content_type
   if result.set_cookie is Some(value) {
     response_headers[@http.CaseInsensitiveString("Set-Cookie")] = value
   }

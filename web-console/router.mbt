@@ -68,7 +68,7 @@ pub fn security_headers() -> Map[String, String] {
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
     (
-      "Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'",
+      "Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
     ),
   ])
 }
