@@ -1,0 +1,131 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/tool-runtime"
+
+import {
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/memory",
+  "aoye/yanxin/plugin-system",
+  "aoye/yanxin/scheduler",
+  "moonbitlang/async",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn arg_int(@json.Json, String, default? : Int32) -> Int32
+
+pub fn arg_string(@json.Json, String, default? : String) -> String
+
+pub fn err_result(String) -> @json.Json
+
+pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, timeout_ms? : Int32, audit? : (@json.Json) -> Unit) -> @json.Json raise ToolError
+
+pub fn ok_result(@json.Json) -> @json.Json
+
+pub fn register_fs_tools(ToolRegistry, Sandbox) -> Unit
+
+pub fn register_http_tools(ToolRegistry) -> Unit
+
+pub async fn register_mcp_tools(ToolRegistry, McpClient, String, risk? : Risk) -> Int32 raise McpError
+
+pub fn register_memory_tools(ToolRegistry, @storage.Db, @memory.Bucket, @memory.RecallScene) -> Unit
+
+pub fn register_plugin_tool(ToolRegistry, @plugin-system.PluginProcess, String, PluginToolSpec) -> Unit
+
+pub fn register_plugin_tools(ToolRegistry, @plugin-system.PluginProcess, String, Array[PluginToolSpec]) -> Int32
+
+pub fn register_schedule_tools(ToolRegistry, @scheduler.Scheduler) -> Unit
+
+pub fn register_shell_tools(ToolRegistry, Sandbox) -> Unit
+
+pub fn register_terminal_tools(ToolRegistry, TerminalManager) -> Unit
+
+pub fn truncate_json(@json.Json, Int32) -> @json.Json
+
+// Errors
+pub(all) suberror McpError {
+  McpError(message~ : String)
+}
+
+pub(all) suberror SandboxError {
+  SandboxError(message~ : String)
+}
+
+pub(all) suberror ToolError {
+  ToolError(message~ : String)
+}
+
+// Types and methods
+pub struct McpClient {
+  process : @moonbitlang/async/process.Process
+  writer : @moonbitlang/async/process.WriteToProcess
+  reader : @moonbitlang/async/process.ReadFromProcess
+  mut next_id : Int32
+}
+pub async fn McpClient::call_tool(Self, String, @json.Json) -> @json.Json raise McpError
+pub fn McpClient::close(Self) -> Unit
+pub async fn McpClient::connect(@async.TaskGroup[Unit], String, Array[String]) -> Self raise McpError
+pub async fn McpClient::initialize(Self) -> @json.Json raise McpError
+pub async fn McpClient::list_tools(Self) -> Array[@json.Json] raise McpError
+pub fn McpClient::pid(Self) -> Int32
+
+pub struct PluginToolSpec {
+  name : String
+  description : String
+  risk : Risk
+  parameters : String
+}
+pub fn PluginToolSpec::new(String, String, risk? : Risk, parameters? : String) -> Self
+
+pub(all) enum Risk {
+  Read
+  Write
+  Dangerous
+}
+pub fn Risk::to_string(Self) -> String
+
+pub struct Sandbox {
+  workspace : String
+}
+pub async fn Sandbox::new(String) -> Self raise SandboxError
+pub async fn Sandbox::resolve(Self, String) -> String raise SandboxError
+pub fn Sandbox::workspace(Self) -> String
+
+pub struct TerminalManager {
+  sessions : Map[String, @aoye/yanxin/foundation/process.PtySession]
+  mut next_id : Int32
+}
+pub fn TerminalManager::count(Self) -> Int32
+pub fn TerminalManager::new() -> Self
+
+pub struct Tool {
+  name : String
+  description : String
+  parameters : String
+  risk : Risk
+  handler : async (@json.Json) -> @json.Json
+}
+pub async fn Tool::call(Self, @json.Json) -> @json.Json raise ToolError
+pub fn Tool::description(Self) -> String
+pub fn Tool::name(Self) -> String
+pub fn Tool::new(String, String, Risk, async (@json.Json) -> @json.Json, parameters? : String) -> Self
+pub fn Tool::parameters(Self) -> String
+pub fn Tool::risk(Self) -> Risk
+
+pub struct ToolRegistry {
+  tools : Map[String, Tool]
+}
+pub fn ToolRegistry::count(Self) -> Int32
+pub fn ToolRegistry::get(Self, String) -> Tool?
+pub fn ToolRegistry::has(Self, String) -> Bool
+pub fn ToolRegistry::list(Self) -> Array[Tool]
+pub fn ToolRegistry::new() -> Self
+pub fn ToolRegistry::register(Self, Tool) -> Unit raise ToolError
+pub fn ToolRegistry::unregister(Self, String) -> Unit
+pub fn ToolRegistry::upsert(Self, Tool) -> Unit
+
+// Type aliases
+pub type Approver = (String, Risk) -> Bool
+
+pub type AuditSink = (@json.Json) -> Unit
+
+// Traits

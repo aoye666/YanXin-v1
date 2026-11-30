@@ -1,0 +1,161 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/plugin-system"
+
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/storage",
+  "moonbitlang/async",
+  "moonbitlang/async/process",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const HOST_API_VERSION : String = "1"
+
+pub let all_permissions : Array[String]
+
+pub fn backoff_ms(Int32, Int32, Int32) -> Int32
+
+pub async fn boot_plugin(@async.TaskGroup[Unit], Manifest, String, @json.Json) -> PluginProcess raise PluginProcessError
+
+pub async fn call_tool(PluginProcess, String, @json.Json) -> @json.Json raise PluginProcessError
+
+pub fn current_platform() -> String
+
+pub fn dangerous_of(Manifest) -> Array[String]
+
+pub async fn dispatch_event(PluginProcess, String, @json.Json) -> Unit raise PluginProcessError
+
+pub async fn health_plugin(PluginProcess) -> @json.Json raise PluginProcessError
+
+pub async fn init_plugin(PluginProcess, @json.Json) -> Unit raise PluginProcessError
+
+pub fn is_dangerous(String) -> Bool
+
+pub fn list_plugins(@storage.Db) -> Array[PluginRecord] raise RegistryError
+
+pub fn parse_manifest(String, String) -> Manifest raise ManifestError
+
+pub fn plugin_system_migration() -> @storage.Migration
+
+pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
+
+pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?) -> PluginProcess raise SupervisorError
+
+pub fn require_permission(Manifest, String) -> Unit raise PermissionError
+
+pub async fn scan_plugins(String) -> ScanResult raise RegistryError
+
+pub fn set_plugin_status(@storage.Db, String, PluginStatus, last_error? : String) -> Unit raise RegistryError
+
+pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String) -> PluginProcess raise PluginProcessError
+
+pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
+
+pub async fn stop_plugin(PluginProcess) -> Unit raise PluginProcessError
+
+pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32) -> Unit
+
+pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
+
+// Errors
+pub(all) suberror ManifestError {
+  ManifestError(message~ : String)
+}
+
+pub(all) suberror PermissionError {
+  PermissionError(message~ : String)
+}
+
+pub(all) suberror PluginProcessError {
+  PluginProcessError(message~ : String)
+}
+
+pub(all) suberror RegistryError {
+  RegistryError(message~ : String)
+}
+
+pub(all) suberror SupervisorError {
+  SupervisorError(message~ : String)
+}
+
+// Types and methods
+pub struct Manifest {
+  id : String
+  version : String
+  api_version : String
+  plugin_type : String
+  entry : String
+  permissions : Array[String]
+  capabilities : Array[String]
+  config_schema : String
+  dir : String
+}
+pub fn Manifest::api_version(Self) -> String
+pub fn Manifest::capabilities(Self) -> Array[String]
+pub fn Manifest::config_schema(Self) -> String
+pub fn Manifest::dir(Self) -> String
+pub fn Manifest::entry(Self) -> String
+pub fn Manifest::has_permission(Self, String) -> Bool
+pub fn Manifest::id(Self) -> String
+pub fn Manifest::permissions(Self) -> Array[String]
+pub fn Manifest::plugin_type(Self) -> String
+pub fn Manifest::version(Self) -> String
+
+pub struct PluginProcess {
+  manifest : Manifest
+  child : @process.Process
+  client : @ipc.IpcClient
+  socket_path : String
+  mut next_id : Int32
+}
+pub async fn PluginProcess::call(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise PluginProcessError
+pub fn PluginProcess::is_running(Self) -> Bool
+pub fn PluginProcess::manifest(Self) -> Manifest
+pub fn PluginProcess::socket_path(Self) -> String
+pub async fn PluginProcess::stop(Self) -> Unit
+pub async fn PluginProcess::wait(Self) -> Int32
+
+pub struct PluginRecord {
+  manifest : Manifest
+  status : PluginStatus
+  installed_at : UInt64
+  last_error : String
+}
+pub fn PluginRecord::installed_at(Self) -> UInt64
+pub fn PluginRecord::last_error(Self) -> String
+pub fn PluginRecord::manifest(Self) -> Manifest
+pub fn PluginRecord::status(Self) -> PluginStatus
+
+pub(all) enum PluginStatus {
+  Inactive
+  Starting
+  Active
+  Stopping
+  Degraded
+  Failed
+}
+pub fn PluginStatus::from_string(String) -> Self raise RegistryError
+pub fn PluginStatus::to_string(Self) -> String
+
+pub struct PluginSupervisor {
+  manifest : Manifest
+  restarts : Int32
+  state : PluginStatus
+  last_error : String
+}
+pub fn PluginSupervisor::last_error(Self) -> String
+pub fn PluginSupervisor::new(Manifest) -> Self
+pub fn PluginSupervisor::restarts(Self) -> Int32
+pub fn PluginSupervisor::state(Self) -> PluginStatus
+
+pub struct ScanResult {
+  manifests : Array[Manifest]
+  errors : Array[(String, String)]
+}
+pub fn ScanResult::errors(Self) -> Array[(String, String)]
+pub fn ScanResult::manifests(Self) -> Array[Manifest]
+
+// Type aliases
+
+// Traits

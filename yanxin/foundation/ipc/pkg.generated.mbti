@@ -1,0 +1,89 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/ipc"
+
+import {
+  "moonbitlang/async/raw_fd",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const MAX_MESSAGE_BYTES : Int32 = 8_388_608
+
+pub const MAX_SOCKET_PATH_BYTES : Int32 = 108
+
+pub const SOCKADDR_UN_SIZE : Int32 = 110
+
+pub fn decode(StringView) -> Message?
+
+pub fn encode_event(String, @json.Json) -> String
+
+pub fn encode_request(Int32, String, @json.Json) -> String
+
+pub fn encode_response(Int32, @json.Json, error? : String) -> String
+
+pub fn ipc_error(String) -> IpcError
+
+pub fn unix_addr(StringView) -> Bytes raise UdsError
+
+pub fn within_limit(StringView) -> Bool
+
+// Errors
+pub(all) suberror IpcError {
+  IpcError(message~ : String)
+}
+
+pub(all) suberror UdsError {
+  UdsError(message~ : String)
+}
+
+// Types and methods
+pub struct IpcClient {
+  conn : UdsConn
+}
+pub fn IpcClient::close(Self) -> Unit
+pub async fn IpcClient::connect(String) -> Self raise IpcError
+pub async fn IpcClient::next_event(Self, timeout_ms? : Int32) -> (String, @json.Json)?
+pub async fn IpcClient::request(Self, Int32, String, @json.Json, timeout_ms? : Int32) -> @json.Json
+
+pub struct IpcConn {
+  conn : UdsConn
+}
+
+pub struct IpcServer {
+  server : UdsServer
+  conns : Array[IpcConn]
+}
+pub async fn IpcServer::broadcast(Self, String, @json.Json) -> Unit
+pub fn IpcServer::close(Self) -> Unit
+pub fn IpcServer::connection_count(Self) -> Int32
+pub async fn IpcServer::serve_forever(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub async fn IpcServer::serve_once(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub fn IpcServer::socket_path(Self) -> String
+pub fn IpcServer::start(String) -> Self raise IpcError
+
+pub(all) enum Message {
+  Request(id~ : Int32, method_name~ : String, params~ : @json.Json)
+  Response(id~ : Int32, result~ : @json.Json, error~ : String)
+  Event(event~ : String, data~ : @json.Json)
+}
+
+pub struct UdsConn {
+  stream : @raw_fd.RawFdStream
+}
+pub fn UdsConn::close(Self) -> Unit
+pub async fn UdsConn::connect(String) -> Self raise UdsError
+pub async fn UdsConn::read_until(Self, StringView) -> String?
+pub async fn UdsConn::write(Self, Bytes) -> Unit
+
+pub struct UdsServer {
+  fd : Int32
+  path : String
+}
+pub async fn UdsServer::accept(Self) -> UdsConn raise UdsError
+pub fn UdsServer::bind(String) -> Self raise UdsError
+pub fn UdsServer::close(Self) -> Unit
+pub fn UdsServer::path(Self) -> String
+
+// Type aliases
+
+// Traits

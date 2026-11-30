@@ -1,0 +1,179 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/web-console"
+
+import {
+  "aoye/yanxin/foundation/process",
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
+  "moonbitlang/async/http",
+  "moonbitlang/async/socket",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn app_js() -> String
+
+pub fn build_session_cookie(String, max_age_seconds? : Int32) -> String
+
+pub fn clear_session_cookie() -> String
+
+pub fn config_nav() -> Array[NavItem]
+
+pub fn console_error(String) -> ConsoleError
+
+pub fn console_migration() -> @storage.Migration
+
+pub fn format_sse(String, @json.Json) -> String
+
+pub async fn handle_api(ConsoleApp, String, String, @json.Json, cookie? : String, csrf? : String, ip? : String) -> ApiResult raise ConsoleError
+
+pub async fn handle_http_request(ConsoleApp, String, String, Map[@http.CaseInsensitiveString, String], String) -> HttpResult raise ConsoleError
+
+pub fn hash_password(String, String) -> String
+
+pub fn json_error(String) -> @json.Json
+
+pub fn json_ok(@json.Json) -> @json.Json
+
+pub async fn list_files(String, String) -> Array[@json.Json] raise ConsoleError
+
+pub async fn load_gateway(String) -> @llm-gateway.GatewayConfig?
+
+pub fn make_salt(String) -> String
+
+pub fn make_token(String) -> String
+
+pub fn match_route(String, String) -> String?
+
+pub fn parse_cookie(String, String) -> String?
+
+pub async fn read_file(String, String) -> String raise ConsoleError
+
+pub fn render_login() -> String
+
+pub fn render_shell() -> String
+
+pub async fn resolve_workspace_path(String, String) -> String raise ConsoleError
+
+pub fn routes() -> Array[Route]
+
+pub fn security_headers() -> Map[String, String]
+
+pub async fn send_message(@storage.Db, String, String, String, String, mode_name? : String) -> ChatOutcome raise ChatError
+
+pub async fn send_message_or_error(@storage.Db, String, String, String, String, mode_name? : String) -> SendResult raise ChatError
+
+pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
+
+pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
+
+pub fn workbench_nav() -> Array[NavItem]
+
+// Errors
+pub(all) suberror ChatError {
+  ChatError(message~ : String)
+}
+
+pub(all) suberror ConsoleError {
+  ConsoleError(message~ : String)
+}
+
+// Types and methods
+pub struct AdminUser {
+  username : String
+  password_hash : String
+  salt : String
+}
+
+pub struct ApiResult {
+  status : Int32
+  body : @json.Json
+  set_cookie : String?
+}
+pub fn ApiResult::new(Int32, @json.Json, set_cookie? : String?) -> Self
+
+pub struct AuthStore {
+  db : @storage.Db
+  login_failures : Map[String, Int32]
+  login_locked_until : Map[String, UInt64]
+}
+pub fn AuthStore::check_login_allowed(Self, String) -> Bool
+pub fn AuthStore::cleanup_sessions(Self) -> Unit raise ConsoleError
+pub fn AuthStore::create_session(Self, String, ttl_ms? : UInt64) -> String raise ConsoleError
+pub fn AuthStore::delete_session(Self, String) -> Unit raise ConsoleError
+pub fn AuthStore::get_admin(Self, String) -> AdminUser? raise ConsoleError
+pub fn AuthStore::new(@storage.Db) -> Self
+pub fn AuthStore::record_login_failure(Self, String) -> Unit
+pub fn AuthStore::reset_login_failures(Self, String) -> Unit
+pub fn AuthStore::set_admin(Self, String, String) -> Unit raise ConsoleError
+pub fn AuthStore::verify(Self, String, String) -> Bool raise ConsoleError
+pub fn AuthStore::verify_session(Self, String) -> Bool raise ConsoleError
+
+pub struct ChatOutcome {
+  session_id : String
+  content : String
+  input_tokens : Int32
+  output_tokens : Int32
+  tool_calls : Int32
+}
+pub fn ChatOutcome::to_json(Self) -> @json.Json
+
+pub struct ConsoleApp {
+  db : @storage.Db
+  auth : AuthStore
+  data_dir : String
+  terminal : TerminalBridge
+}
+pub fn ConsoleApp::new(@storage.Db, data_dir? : String) -> Self
+
+pub struct HttpResult {
+  status : Int32
+  body : String
+  content_type : String
+  set_cookie : String?
+}
+pub fn HttpResult::new(Int32, String, content_type? : String, set_cookie? : String?) -> Self
+
+pub struct NavItem {
+  id : String
+  title : String
+  group : String
+}
+pub fn NavItem::new(String, String, String) -> Self
+
+pub struct Route {
+  method : String
+  path : String
+  name : String
+}
+pub fn Route::new(String, String, String) -> Self
+
+pub(all) enum SendResult {
+  Sent(ChatOutcome)
+  Failed(String)
+}
+
+pub struct SseHub {
+  subscribers : Map[String, Array[String]]
+  mut next_id : Int32
+}
+pub fn SseHub::new() -> Self
+pub fn SseHub::publish(Self, String, String, @json.Json) -> Array[String]
+pub fn SseHub::subscribe(Self, String) -> String
+pub fn SseHub::subscriber_count(Self, String) -> Int32
+pub fn SseHub::unsubscribe(Self, String, String) -> Unit
+
+pub struct TerminalBridge {
+  sessions : Map[String, @process.PtySession]
+  mut next_id : Int32
+}
+pub fn TerminalBridge::close(Self, String) -> Unit
+pub fn TerminalBridge::count(Self) -> Int32
+pub fn TerminalBridge::new() -> Self
+pub async fn TerminalBridge::read(Self, String) -> String raise ConsoleError
+pub async fn TerminalBridge::spawn(Self, cmd? : String) -> @json.Json raise ConsoleError
+pub async fn TerminalBridge::write(Self, String, String) -> Unit raise ConsoleError
+
+// Type aliases
+
+// Traits

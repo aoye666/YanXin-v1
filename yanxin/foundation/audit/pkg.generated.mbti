@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/audit"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn sha256_hex(Bytes) -> String
+
+pub fn sha256_hex_string(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct AuditLog {
+  path : String
+}
+pub async fn AuditLog::append(Self, @json.Json) -> Unit
+pub fn AuditLog::new(String) -> Self
+pub fn AuditLog::path(Self) -> String
+pub async fn AuditLog::read_all(Self) -> String
+pub async fn AuditLog::verify(Self) -> Int32?
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,6 @@
+log_level: info
+
+services:
+  - name: core
+    cmd: /usr/local/bin/yanxin-core
+    args: ["--data-dir", "/var/lib/yanxin"]

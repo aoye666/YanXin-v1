@@ -1,0 +1,166 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/memory"
+
+import {
+  "aoye/yanxin/foundation/storage",
+}
+
+// Values
+pub fn cosine(Array[Double], Array[Double]) -> Double raise EmbeddingError
+
+pub fn count_memories(@storage.Db, String) -> Int64 raise MemoryError
+
+pub fn decay_importance(@storage.Db, String, decay_rate? : Double, min_importance? : Int32) -> Int32 raise MemoryError
+
+pub fn extract_facts(String) -> Array[ExtractedFact]
+
+pub fn get_memory(@storage.Db, Int64) -> MemoryItem? raise MemoryError
+
+pub fn hash_embedding(String, dim? : Int32) -> Array[Double]
+
+pub fn import_reme_json(@storage.Db, Bucket, String, source? : String) -> Int32 raise MemoryError
+
+pub fn list_imports(@storage.Db) -> Array[(String, UInt64, Int32)] raise MemoryError
+
+pub fn list_memories(@storage.Db, String, offset? : Int32, limit? : Int32) -> Array[MemoryItem] raise MemoryError
+
+pub fn load_embeddings(@storage.Db, String) -> Array[(Int64, Array[Double])] raise EmbeddingError
+
+pub fn memory_migration() -> @storage.Migration
+
+pub fn purge_memory(@storage.Db, Int64) -> Unit raise MemoryError
+
+pub fn recall(@storage.Db, RecallRequest) -> Array[RecallHit] raise MemoryError
+
+pub fn save_embedding(@storage.Db, Int64, String, Array[Double]) -> Unit raise EmbeddingError
+
+pub fn soft_delete_memory(@storage.Db, Int64) -> Unit raise MemoryError
+
+pub fn write_back_message(@storage.Db, Bucket, String, Visibility, String, dedupe_threshold? : Double) -> Int32
+
+pub fn write_memory(@storage.Db, Bucket, MemoryKind, String, String, Visibility, importance? : Int32, source_ref? : String) -> MemoryItem raise MemoryError
+
+pub fn write_with_dedupe(@storage.Db, Bucket, MemoryKind, String, String, Visibility, importance? : Int32, source_ref? : String, dedupe_threshold? : Double) -> MemoryItem raise MemoryError
+
+// Errors
+pub(all) suberror BucketError {
+  BucketError(message~ : String)
+}
+
+pub(all) suberror EmbeddingError {
+  EmbeddingError(message~ : String)
+}
+
+pub(all) suberror MemoryError {
+  MemoryError(message~ : String)
+}
+
+// Types and methods
+pub struct Bucket {
+  id : String
+  agent_id : String
+  scope : Scope
+  scope_id : String
+}
+pub fn Bucket::agent_id(Self) -> String
+pub fn Bucket::find(@storage.Db, String, Scope, String) -> Self? raise BucketError
+pub fn Bucket::get_or_create(@storage.Db, String, Scope, String) -> Self raise BucketError
+pub fn Bucket::id(Self) -> String
+pub fn Bucket::scope(Self) -> Scope
+pub fn Bucket::scope_id(Self) -> String
+
+pub struct ExtractedFact {
+  kind : MemoryKind
+  content : String
+  importance : Int32
+}
+pub fn ExtractedFact::content(Self) -> String
+pub fn ExtractedFact::importance(Self) -> Int32
+pub fn ExtractedFact::kind(Self) -> MemoryKind
+
+pub struct MemoryItem {
+  id : Int64
+  bucket_id : String
+  kind : MemoryKind
+  content : String
+  source : String
+  source_ref : String
+  importance : Int32
+  visibility : Visibility
+  created_at : UInt64
+  updated_at : UInt64
+}
+pub fn MemoryItem::bucket_id(Self) -> String
+pub fn MemoryItem::content(Self) -> String
+pub fn MemoryItem::created_at(Self) -> UInt64
+pub fn MemoryItem::id(Self) -> Int64
+pub fn MemoryItem::importance(Self) -> Int32
+pub fn MemoryItem::kind(Self) -> MemoryKind
+pub fn MemoryItem::source(Self) -> String
+pub fn MemoryItem::source_ref(Self) -> String
+pub fn MemoryItem::updated_at(Self) -> UInt64
+pub fn MemoryItem::visibility(Self) -> Visibility
+
+#derive(Eq)
+pub(all) enum MemoryKind {
+  Fact
+  Preference
+  Event
+  Relationship
+  Profile
+}
+pub fn MemoryKind::from_string(String) -> Self raise MemoryError
+pub fn MemoryKind::to_string(Self) -> String
+
+pub struct RecallHit {
+  item : MemoryItem
+  score : Double
+}
+
+pub struct RecallRequest {
+  bucket : Bucket
+  scene : RecallScene
+  query : String
+  limit : Int32
+  max_tokens : Int32
+}
+pub fn RecallRequest::new(Bucket, RecallScene, String) -> Self
+pub fn RecallRequest::with_limit(Self, Int32) -> Self
+pub fn RecallRequest::with_max_tokens(Self, Int32) -> Self
+
+pub(all) enum RecallScene {
+  Direct
+  GroupChat
+}
+
+pub(all) enum Scope {
+  Agent
+  Group
+  World
+}
+pub fn Scope::from_string(String) -> Self raise BucketError
+pub fn Scope::to_string(Self) -> String
+
+pub struct SqliteMemoryBackend {
+  db : @storage.Db
+}
+pub fn SqliteMemoryBackend::new(@storage.Db) -> Self
+
+#derive(Eq)
+pub(all) enum Visibility {
+  Private
+  Group
+  World
+}
+pub fn Visibility::from_string(String) -> Self raise MemoryError
+pub fn Visibility::to_string(Self) -> String
+
+// Type aliases
+
+// Traits
+pub trait MemoryBackend {
+  fn recall(Self, Bucket, String, Int32) -> Array[MemoryItem] raise MemoryError
+  fn write(Self, Bucket, MemoryKind, String, String, Visibility, importance~ : Int32) -> MemoryItem raise MemoryError
+  fn forget(Self, Int64) -> Unit raise MemoryError
+  fn list(Self, String, Int32, Int32) -> Array[MemoryItem] raise MemoryError
+}

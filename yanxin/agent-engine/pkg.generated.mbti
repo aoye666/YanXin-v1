@@ -1,0 +1,295 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/agent-engine"
+
+import {
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/llm-gateway",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn agent_engine_migration() -> @storage.Migration
+
+pub fn assemble(ContextInput) -> ContextOutput
+
+pub fn attachment_ref(String, String, Int64) -> @json.Json
+
+pub fn builtin_mode(String) -> Mode raise ModeError
+
+pub fn builtin_modes() -> Array[Mode]
+
+pub fn decode_json_array(String) -> Array[@json.Json]
+
+pub fn encode_json_array(Array[@json.Json]) -> String
+
+pub fn estimate_message_tokens(Message) -> Int32
+
+pub fn parse_command(String) -> ApprovalMode?
+
+pub fn parse_tool_call(@json.Json) -> (String, String, @json.Json) raise AgentLoopError
+
+pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig) -> Reply raise AgentLoopError
+
+pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, String, (String) -> Unit, LoopConfig) -> Reply raise AgentLoopError
+
+pub fn truncate_tool_result(@json.Json, max_tokens~ : Int32) -> (@json.Json, Bool)
+
+// Errors
+pub(all) suberror AgentError {
+  AgentError(message~ : String)
+}
+
+pub(all) suberror AgentLoopError {
+  AgentLoopError(message~ : String)
+}
+
+pub(all) suberror ApprovalError {
+  ApprovalError(message~ : String)
+}
+
+pub(all) suberror CompressError {
+  CompressError(message~ : String)
+}
+
+pub(all) suberror MessageError {
+  MessageError(message~ : String)
+}
+
+pub(all) suberror ModeError {
+  ModeError(message~ : String)
+}
+
+pub(all) suberror SessionError {
+  SessionError(message~ : String)
+}
+
+pub(all) suberror TaskError {
+  TaskError(message~ : String)
+}
+
+// Types and methods
+pub struct Agent {
+  id : String
+  name : String
+  persona_dir : String
+}
+pub async fn Agent::create(@storage.Db, String, String, String) -> Self raise AgentError
+pub fn Agent::find(@storage.Db, String) -> Self? raise AgentError
+pub fn Agent::id(Self) -> String
+pub fn Agent::name(Self) -> String
+pub fn Agent::persona_dir(Self) -> String
+pub async fn Agent::persona_text(Self, String) -> String
+
+pub struct ApprovalGate {
+  mode : ApprovalMode
+}
+pub fn ApprovalGate::decide(Self, Risk, String) -> Decision
+pub fn ApprovalGate::mode(Self) -> ApprovalMode
+pub fn ApprovalGate::new(ApprovalMode) -> Self
+
+pub(all) enum ApprovalMode {
+  Normal
+  Plan
+  Approval
+  Deny
+}
+pub fn ApprovalMode::from_string(String) -> Self raise ApprovalError
+pub fn ApprovalMode::to_string(Self) -> String
+
+pub struct Compression {
+  id : Int64
+  session_id : String
+  from_seq : Int32
+  to_seq : Int32
+  summary : String
+  tokens_before : Int32
+  tokens_after : Int32
+  reverted : Bool
+}
+pub fn Compression::from_seq(Self) -> Int32
+pub fn Compression::id(Self) -> Int64
+pub fn Compression::list(@storage.Db, String) -> Array[Self] raise CompressError
+pub fn Compression::record(@storage.Db, String, Int32, Int32, String, Int32, Int32) -> Self raise CompressError
+pub fn Compression::revert(@storage.Db, Int64) -> String raise CompressError
+pub fn Compression::reverted(Self) -> Bool
+pub fn Compression::session_id(Self) -> String
+pub fn Compression::summary(Self) -> String
+pub fn Compression::to_seq(Self) -> Int32
+pub fn Compression::tokens_after(Self) -> Int32
+pub fn Compression::tokens_before(Self) -> Int32
+
+pub struct ContextInput {
+  persona : Array[Message]
+  mode_prompt : String
+  memory : Array[Message]
+  history : Array[Message]
+  budget_tokens : Int32
+}
+pub fn ContextInput::new(persona~ : Array[Message], mode_prompt? : String, memory? : Array[Message], history? : Array[Message], budget_tokens? : Int32) -> Self
+
+pub struct ContextOutput {
+  messages : Array[Message]
+  dropped : Int32
+  tokens : Int32
+}
+
+pub(all) enum Decision {
+  Allow
+  NeedsApproval(String)
+  Deny(String)
+}
+
+pub struct LoopConfig {
+  model_alias : String
+  budget_tokens : Int32
+  max_turns : Int32
+}
+pub fn LoopConfig::new(String) -> Self
+pub fn LoopConfig::with_budget(Self, Int32) -> Self
+pub fn LoopConfig::with_max_turns(Self, Int32) -> Self
+
+pub(all) enum MemoryVisibility {
+  SessionOnly
+  AgentLevel
+  All
+}
+pub fn MemoryVisibility::to_string(Self) -> String
+
+pub struct Message {
+  role : Role
+  content : String
+  tool_calls : Array[@json.Json]
+  tool_results : Array[@json.Json]
+  tokens : Int32
+}
+pub fn Message::from_json(@json.Json) -> Self raise MessageError
+pub fn Message::new(Role, String) -> Self
+pub fn Message::to_json(Self) -> @json.Json
+pub fn Message::with_tokens(Self, Int32) -> Self
+pub fn Message::with_tool_calls(Self, Array[@json.Json]) -> Self
+pub fn Message::with_tool_results(Self, Array[@json.Json]) -> Self
+
+pub struct Mode {
+  kind : ModeKind
+  name : String
+  prompt : String
+  permission : ToolPermission
+  memory : MemoryVisibility
+  trigger : String
+}
+pub fn Mode::builtin(ModeKind) -> Self
+pub fn Mode::kind(Self) -> ModeKind
+pub fn Mode::memory(Self) -> MemoryVisibility
+pub fn Mode::name(Self) -> String
+pub fn Mode::permission(Self) -> ToolPermission
+pub fn Mode::prompt(Self) -> String
+pub fn Mode::trigger(Self) -> String
+
+pub(all) enum ModeKind {
+  Companion
+  Work
+  Group
+  World
+}
+pub fn ModeKind::from_string(String) -> Self raise ModeError
+pub fn ModeKind::to_string(Self) -> String
+
+pub struct RegisteredTool {
+  name : String
+  description : String
+  risk : Risk
+  handler : (@json.Json) -> @json.Json
+}
+pub fn RegisteredTool::name(Self) -> String
+pub fn RegisteredTool::new(String, String, Risk, (@json.Json) -> @json.Json) -> Self
+pub fn RegisteredTool::risk(Self) -> Risk
+
+pub struct Reply {
+  content : String
+  tool_calls : Int32
+  input_tokens : Int32
+  output_tokens : Int32
+  turns : Int32
+}
+pub fn Reply::content(Self) -> String
+pub fn Reply::input_tokens(Self) -> Int32
+pub fn Reply::output_tokens(Self) -> Int32
+pub fn Reply::tool_calls(Self) -> Int32
+pub fn Reply::turns(Self) -> Int32
+
+pub(all) enum Risk {
+  Read
+  Write
+  Dangerous
+}
+pub fn Risk::to_string(Self) -> String
+
+pub(all) enum Role {
+  System
+  User
+  Assistant
+  Tool
+}
+pub fn Role::from_string(String) -> Self raise MessageError
+pub fn Role::to_string(Self) -> String
+
+pub struct Session {
+  id : String
+  agent_id : String
+  channel : String
+  peer_id : String
+  mode : String
+}
+pub fn Session::agent_id(Self) -> String
+pub fn Session::append(@storage.Db, String, Message) -> Int32 raise SessionError
+pub fn Session::channel(Self) -> String
+pub fn Session::find_by_peer(@storage.Db, String, String, String, String) -> Self? raise SessionError
+pub fn Session::id(Self) -> String
+pub fn Session::mode(Self) -> String
+pub fn Session::open(@storage.Db, String, String, String, String) -> Self raise SessionError
+pub fn Session::peer_id(Self) -> String
+pub fn Session::tail(@storage.Db, String, limit? : Int32) -> Array[Message] raise SessionError
+
+pub struct Task {
+  id : String
+  agent_id : String
+  session_id : String?
+  title : String
+  state : TaskState
+  workspace : String
+}
+pub fn Task::agent_id(Self) -> String
+pub fn Task::create(@storage.Db, String, String?, String, String) -> Self raise TaskError
+pub fn Task::find(@storage.Db, String) -> Self? raise TaskError
+pub fn Task::finish_run(@storage.Db, Int64, Int32, String) -> Unit raise TaskError
+pub fn Task::id(Self) -> String
+pub fn Task::session_id(Self) -> String?
+pub fn Task::start_run(@storage.Db, String, Int32) -> Int64 raise TaskError
+pub fn Task::state(Self) -> TaskState
+pub fn Task::title(Self) -> String
+pub fn Task::transition(@storage.Db, String, TaskState) -> Unit raise TaskError
+pub fn Task::workspace(Self) -> String
+
+pub(all) enum TaskState {
+  Pending
+  Running
+  Paused
+  Done
+  Failed
+  Cancelled
+}
+pub fn TaskState::can_transition(Self, Self) -> Bool
+pub fn TaskState::from_string(String) -> Self raise TaskError
+pub fn TaskState::to_string(Self) -> String
+
+pub(all) enum ToolPermission {
+  ReadOnly
+  ReadWrite
+  Full
+}
+pub fn ToolPermission::to_string(Self) -> String
+
+// Type aliases
+pub type ToolHandler = (@json.Json) -> @json.Json
+
+// Traits

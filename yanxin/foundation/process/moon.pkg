@@ -1,0 +1,18 @@
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/process" @proc,
+  "moonbitlang/async/raw_fd",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/signal",
+} for "test"
+
+options(
+  "native-stub": [ "pty.c" ],
+)
+
+supported_targets = "+native"

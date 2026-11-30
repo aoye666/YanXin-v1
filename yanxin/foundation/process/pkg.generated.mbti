@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/foundation/process"
+
+import {
+  "moonbitlang/async/raw_fd",
+}
+
+// Values
+
+// Errors
+pub(all) suberror PtyError {
+  PtyError(message~ : String)
+}
+
+// Types and methods
+pub struct PtySession {
+  master : Int32
+  pid : Int32
+  stream : @raw_fd.RawFdStream
+}
+pub fn PtySession::close(Self) -> Unit
+pub fn PtySession::kill(Self, signal? : Int32) -> Unit
+pub fn PtySession::pid(Self) -> Int32
+pub async fn PtySession::read_some(Self, max_len? : Int32) -> Bytes?
+pub fn PtySession::resize(Self, rows~ : Int32, cols~ : Int32) -> Unit raise PtyError
+pub async fn PtySession::spawn(String) -> Self raise PtyError
+pub fn PtySession::try_wait(Self) -> Int32?
+pub async fn PtySession::wait(Self) -> Int32
+pub async fn PtySession::write(Self, Bytes) -> Unit
+
+pub struct ServiceSpec {
+  name : String
+  cmd : String
+  args : Array[String]
+  env : Map[String, String]
+  restart_delay_ms : Int32
+  ready_delay_ms : Int32
+  max_backoff_ms : Int32
+}
+pub fn ServiceSpec::new(String, String, args? : Array[String], env? : Map[String, String], restart_delay_ms? : Int32, ready_delay_ms? : Int32, max_backoff_ms? : Int32) -> Self
+
+pub struct Supervisor {
+  specs : Array[ServiceSpec]
+  restarts : Map[String, Int32]
+  last_exit : Map[String, Int32]
+  status : Map[String, String]
+}
+pub fn Supervisor::last_exit_code(Self, String) -> Int32?
+pub fn Supervisor::new(Array[ServiceSpec]) -> Self
+pub fn Supervisor::restart_count(Self, String) -> Int32
+pub async fn Supervisor::run(Self) -> Unit
+pub fn Supervisor::status_of(Self, String) -> String
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,246 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/channel-gateway"
+
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/storage",
+  "moonbitlang/async",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn channel_error(String) -> ChannelError
+
+pub fn channel_migration() -> @storage.Migration
+
+pub fn encode_action_for(String, @json.Json) -> @json.Json raise ChannelError
+
+pub fn milky_encode_action(BotAction) -> @json.Json raise ChannelError
+
+pub fn milky_encode_segments(Array[MessageSegment]) -> Array[@json.Json]
+
+pub fn milky_parse_event(String, String) -> MessageEvent?
+
+pub fn onebot11_encode_action(BotAction) -> @json.Json raise ChannelError
+
+pub fn onebot11_encode_segments(Array[MessageSegment]) -> Array[@json.Json]
+
+pub fn onebot11_parse_event(String, String) -> MessageEvent?
+
+pub fn qqofficial_encode_action(BotAction) -> @json.Json raise ChannelError
+
+pub fn qqofficial_parse_event(String, String) -> MessageEvent?
+
+// Errors
+pub(all) suberror ChannelError {
+  ChannelError(message~ : String)
+}
+
+// Types and methods
+pub struct AccountRegistry {
+  db : @storage.Db
+}
+pub fn AccountRegistry::delete(Self, String) -> Unit raise ChannelError
+pub fn AccountRegistry::get(Self, String) -> ChannelAccount? raise ChannelError
+pub fn AccountRegistry::list(Self) -> Array[ChannelAccount] raise ChannelError
+pub fn AccountRegistry::new(@storage.Db) -> Self
+pub fn AccountRegistry::save(Self, ChannelAccount) -> Unit raise ChannelError
+pub fn AccountRegistry::set_enabled(Self, String, Bool) -> Unit raise ChannelError
+
+pub struct AdapterRuntime {
+  account_id : String
+  mut status : AdapterStatus
+  mut attempts : Int32
+  mut last_error : String
+  mut last_message_ms : Double
+}
+
+pub(all) enum AdapterStatus {
+  Starting
+  Running
+  Reconnecting
+  Degraded
+  Stopped
+}
+pub fn AdapterStatus::to_string(Self) -> String
+
+pub(all) enum BotAction {
+  SendMessage(SendMessageAction)
+  Recall(String)
+  GroupAdmin(GroupAdminAction)
+}
+pub fn BotAction::from_json(@json.Json) -> Self raise ChannelError
+pub fn BotAction::kind(Self) -> String
+pub fn BotAction::to_json(Self) -> @json.Json
+
+pub struct CapabilityMatrix {
+  text : SupportLevel
+  image : SupportLevel
+  voice : SupportLevel
+  video : SupportLevel
+  file : SupportLevel
+  quote : SupportLevel
+  at : SupportLevel
+  face : SupportLevel
+  recall : SupportLevel
+  group_admin : SupportLevel
+}
+pub fn CapabilityMatrix::for_channel(String) -> Self
+pub fn CapabilityMatrix::level_of(Self, String) -> SupportLevel
+pub fn CapabilityMatrix::milky() -> Self
+pub fn CapabilityMatrix::new(text? : SupportLevel, image? : SupportLevel, voice? : SupportLevel, video? : SupportLevel, file? : SupportLevel, quote? : SupportLevel, at? : SupportLevel, face? : SupportLevel, recall? : SupportLevel, group_admin? : SupportLevel) -> Self
+pub fn CapabilityMatrix::onebot11() -> Self
+pub fn CapabilityMatrix::qq_official() -> Self
+pub fn CapabilityMatrix::to_json(Self) -> @json.Json
+
+pub struct ChannelAccount {
+  id : String
+  protocol : String
+  endpoint : String
+  key_ref : String
+  agent : String
+  enabled : Bool
+}
+pub fn ChannelAccount::capability(Self) -> CapabilityMatrix
+pub fn ChannelAccount::new(String, String, String, endpoint? : String, key_ref? : String, enabled? : Bool) -> Self
+
+pub struct CoreBridge {
+  client : @ipc.IpcClient
+  mut next_id : Int32
+}
+pub fn CoreBridge::close(Self) -> Unit
+pub async fn CoreBridge::connect(String) -> Self raise ChannelError
+pub async fn CoreBridge::send_event(Self, MessageEvent) -> Unit raise ChannelError
+
+pub struct Gateway {
+  accounts : Array[ChannelAccount]
+  router : Router
+  runtimes : Map[String, AdapterRuntime]
+  sink : async (MessageEvent) -> Unit
+  backoff_base_ms : Int32
+  max_backoff_ms : Int32
+  max_attempts : Int32
+}
+pub fn Gateway::attempts_of(Self, String) -> Int32
+pub fn Gateway::last_error_of(Self, String) -> String
+pub fn Gateway::new(Array[ChannelAccount], Router, async (MessageEvent) -> Unit, backoff_base_ms? : Int32, max_backoff_ms? : Int32, max_attempts? : Int32) -> Self
+pub async fn Gateway::run(Self, @async.TaskGroup[Unit]) -> Unit
+pub fn Gateway::status_of(Self, String) -> String
+
+pub struct GroupAdminAction {
+  action : String
+  group_id : String
+  user_id : String
+}
+pub fn GroupAdminAction::new(String, String, user_id? : String) -> Self
+
+pub struct GroupMember {
+  channel : String
+  group_id : String
+  platform_user_id : String
+  nickname : String
+  first_seen : UInt64
+  last_seen : UInt64
+}
+
+pub struct Identity {
+  id : String
+  channel : String
+  platform_user_id : String
+  owner : Bool
+}
+pub fn Identity::new(String, String, owner? : Bool) -> Self
+
+pub struct IdentityRegistry {
+  db : @storage.Db
+}
+pub fn IdentityRegistry::bind_owner(Self, String, String) -> Unit raise ChannelError
+pub fn IdentityRegistry::get_group_member(Self, String, String, String) -> GroupMember? raise ChannelError
+pub fn IdentityRegistry::is_owner(Self, String, String) -> Bool raise ChannelError
+pub fn IdentityRegistry::list_group_members(Self, String, String) -> Array[GroupMember] raise ChannelError
+pub fn IdentityRegistry::list_owners(Self) -> Array[Identity] raise ChannelError
+pub fn IdentityRegistry::new(@storage.Db) -> Self
+pub fn IdentityRegistry::upsert_group_member(Self, String, String, String, nickname? : String) -> Unit raise ChannelError
+
+pub struct MessageEvent {
+  id : String
+  channel : String
+  account_id : String
+  scene : MessageScene
+  group_id : String?
+  sender : Sender
+  segments : Array[MessageSegment]
+  timestamp_ms : Double
+  raw : @json.Json
+}
+pub fn MessageEvent::from_json(@json.Json) -> Self raise ChannelError
+pub fn MessageEvent::new(String, String, String, MessageScene, Sender, Array[MessageSegment], timestamp_ms? : Double, group_id? : String?, raw? : @json.Json) -> Self
+pub fn MessageEvent::text(Self) -> String
+pub fn MessageEvent::to_json(Self) -> @json.Json
+
+pub(all) enum MessageScene {
+  Private
+  Group
+}
+pub fn MessageScene::from_string(String) -> Self raise ChannelError
+pub fn MessageScene::to_string(Self) -> String
+
+pub(all) enum MessageSegment {
+  Text(String)
+  Image(String, String)
+  Face(String)
+  File(String, String)
+  At(String)
+  Quote(String)
+  Voice(String)
+  Video(String)
+  Unknown(String)
+}
+pub fn MessageSegment::from_json(@json.Json) -> Self
+pub fn MessageSegment::kind(Self) -> String
+pub fn MessageSegment::to_json(Self) -> @json.Json
+
+pub struct RouteRule {
+  kind : String
+  target_id : String
+  agent : String
+}
+pub fn RouteRule::new(String, String, String) -> Self
+
+pub struct Router {
+  default_agent : String
+  rules : Array[RouteRule]
+}
+pub fn Router::add_rule(Self, RouteRule) -> Unit
+pub fn Router::default_agent(Self) -> String
+pub fn Router::from_json(@json.Json) -> Self raise ChannelError
+pub fn Router::new(String) -> Self
+pub fn Router::resolve(Self, MessageScene, String) -> String
+
+pub struct SendMessageAction {
+  scene : MessageScene
+  target_id : String
+  segments : Array[MessageSegment]
+  reply_to : String
+}
+pub fn SendMessageAction::new(MessageScene, String, Array[MessageSegment], reply_to? : String) -> Self
+
+pub struct Sender {
+  user_id : String
+  nickname : String
+  is_owner : Bool
+}
+pub fn Sender::new(String, nickname? : String, is_owner? : Bool) -> Self
+
+pub(all) enum SupportLevel {
+  Supported
+  Partial
+  Unsupported
+}
+pub fn SupportLevel::from_string(String) -> Self
+pub fn SupportLevel::to_string(Self) -> String
+
+// Type aliases
+pub type EventSink = async (MessageEvent) -> Unit
+
+// Traits

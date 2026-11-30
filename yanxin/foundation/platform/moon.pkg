@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/async/fs",
+  "moonbitlang/core/env",
+}
+
+import {
+  "moonbitlang/async",
+} for "test"
