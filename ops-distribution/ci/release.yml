@@ -1,0 +1,23 @@
+name: release
+on:
+  push:
+    tags:
+      - "v*"
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup MoonBit
+        uses: moonbitlang/setup-moonbit@v1
+      - name: Build release
+        run: |
+          export PATH="$HOME/.moon/bin:$PATH"
+          ./ops-distribution/scripts/build-release.sh
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/yanxin-linux-x64.tar.gz
+            dist/SHA256SUMS
+            dist/release-manifest.json

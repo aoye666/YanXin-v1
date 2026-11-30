@@ -11,6 +11,9 @@ fn print_help() -> Unit {
   println("  gateway   启动本地 AI 网关（OpenAI 兼容）")
   println("  backup    备份数据")
   println("  restore   恢复数据")
+  println("  console   启动 Web 控制台（127.0.0.1）")
+  println("  migrate   旧研心数据迁移（--from/--to/--dry-run）")
+  println("  version   输出版本信息（--json）")
   println("  --help    显示帮助")
   println("  --version 显示版本")
 }
@@ -94,6 +97,7 @@ async fn command_doctor(args : Array[String]) -> Unit {
   let missing = @platform.check_layout(dirs) catch { _ => [dirs.root] }
   let mut db_version = 0
   let mut db_ok = false
+  let mut db_writable = false
   if @fs.exists(dirs.db_file) {
     let db = @storage.Db::open(dirs.db_file) catch {
       _ => {
@@ -108,8 +112,26 @@ async fn command_doctor(args : Array[String]) -> Unit {
       }
     }
     db_version = @storage.current_version(db) catch { _ => 0 }
+    db.exec("CREATE TABLE IF NOT EXISTS _yanxin_doctor_check (id INTEGER)") catch {
+      _ => ()
+    }
+    let writable = try {
+      db.exec("INSERT INTO _yanxin_doctor_check (id) VALUES (1)")
+      true
+    } catch {
+      _ => false
+    }
+    db_writable = writable
     db.close()
     db_ok = true
+  }
+  // 控制台端口占用检查（默认 8787，可被 --port 覆盖但 doctor 只报默认）
+  let console_port_status = try {
+    let listener = @socket.TcpServer(@socket.Addr::new(0x7F000001, 8787))
+    listener.close()
+    "free"
+  } catch {
+    _ => "busy"
   }
   let missing_json : Array[Json] = []
   for path in missing {
@@ -122,6 +144,8 @@ async fn command_doctor(args : Array[String]) -> Unit {
       "config": Json::boolean(@fs.exists(dirs.config_file)),
       "db": Json::boolean(db_ok),
       "db_version": Json::number(db_version.to_double()),
+      "db_writable": Json::boolean(db_writable),
+      "console_port": Json::string(console_port_status),
       "missing": Json::array(missing_json),
     }).stringify(),
   )
@@ -214,6 +238,9 @@ async fn main {
     "gateway" => command_gateway(args)
     "backup" => command_backup(args)
     "restore" => command_restore(args)
+    "version" => command_version(args)
+    "console" => command_console(args)
+    "migrate" => command_migrate(args)
     _ => {
       println("unknown command: " + cmd)
       print_help()

@@ -1,6 +1,7 @@
 _build/
 target/
 .mooncakes/
+dist/
 .DS_Store
 *.exe
 *.o

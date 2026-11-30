@@ -1,0 +1,14 @@
+services:
+  yanxin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: yanxin:0.1.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./data:/var/lib/yanxin
+      - ./config:/etc/yanxin
+    environment:
+      - YANXIN_DATA_DIR=/var/lib/yanxin
