@@ -1,0 +1,18 @@
+import {
+  "aoye/yanxin/agent-engine",
+  "moonbitlang/core/string",
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/plugin-system",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+} for "test"
+
+supported_targets = "+native"

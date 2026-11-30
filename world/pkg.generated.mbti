@@ -2,6 +2,8 @@
 package "aoye/yanzhi/world"
 
 import {
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/memory",
   "moonbitlang/core/json",
 }
 
@@ -27,6 +29,8 @@ pub fn say_json(WorldState, String) -> @json.Json raise WorldError
 pub fn status_json(WorldState) -> @json.Json
 
 pub fn world_error(String) -> WorldError
+
+pub fn write_event_to_memory(@storage.Db, @memory.Bucket, @json.Json) -> @memory.MemoryItem raise WorldError
 
 // Errors
 pub(all) suberror WorldError {
