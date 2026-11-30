@@ -1,0 +1,14 @@
+import {
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/memory",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "+native"

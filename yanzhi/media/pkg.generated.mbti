@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/media"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build_vision_request(String, model? : String) -> @json.Json
+
+pub fn builtin_stickers() -> Array[Sticker]
+
+pub fn pick_sticker(String, Array[Sticker]) -> Sticker?
+
+pub fn voice_meta(Int32, format? : String) -> @json.Json
+
+// Errors
+
+// Types and methods
+pub struct Sticker {
+  name : String
+  keywords : Array[String]
+  uri : String
+}
+pub fn Sticker::new(String, keywords? : Array[String], uri? : String) -> Self
+
+// Type aliases
+
+// Traits

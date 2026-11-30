@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/companion"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build_diary(String, Array[String]) -> String
+
+pub fn merge(Relationship, Relationship) -> Relationship
+
+// Errors
+
+// Types and methods
+pub struct Emotion {
+  mut mood : Int32
+  mut energy : Int32
+  mut intimacy : Int32
+}
+pub fn Emotion::decay(Self, Int32) -> Unit
+pub fn Emotion::from_json(@json.Json) -> Self
+pub fn Emotion::new(mood? : Int32, energy? : Int32, intimacy? : Int32) -> Self
+pub fn Emotion::to_json(Self) -> @json.Json
+
+pub struct ProactiveRequest {
+  reason : String
+  urgency : Int32
+  quiet_hours : Bool
+}
+pub fn ProactiveRequest::new(String, urgency? : Int32, quiet_hours? : Bool) -> Self
+pub fn ProactiveRequest::to_json(Self) -> @json.Json
+
+pub struct Relationship {
+  nickname : String
+  preferences : Array[String]
+  important_dates : Array[String]
+}
+pub fn Relationship::new(nickname? : String, preferences? : Array[String], important_dates? : Array[String]) -> Self
+pub fn Relationship::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

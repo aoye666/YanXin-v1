@@ -1,0 +1,95 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/agent"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn agent_dir(String) -> String
+
+pub fn boot_content() -> String
+
+pub fn boot_done_path(String) -> String
+
+pub fn boot_path(String) -> String
+
+pub fn builtin_manifest() -> PackageManifest
+
+pub fn channel_seed_yaml() -> String
+
+pub fn compare_version(String, String) -> Int32 raise PackageError
+
+pub async fn destroy_boot(String) -> Bool
+
+pub async fn install(PackageManifest, String, force? : Bool, dry_run? : Bool) -> InstallReport raise PackageError
+
+pub async fn is_initialized(String) -> Bool
+
+pub async fn needs_boot(String) -> Bool
+
+pub fn package_error(String) -> PackageError
+
+pub fn parse_manifest(@json.Json) -> PackageManifest raise PackageError
+
+pub fn parse_version(String) -> (Int32, Int32, Int32)?
+
+pub fn persona_files() -> Array[(String, String)]
+
+pub fn persona_path(String, String) -> String
+
+pub fn satisfies(String, String) -> Bool raise PackageError
+
+pub async fn should_write_boot(String) -> Bool
+
+pub fn validate_manifest(PackageManifest, String) -> Unit raise PackageError
+
+pub async fn verify(String) -> Array[CheckResult]
+
+pub fn verify_ok(Array[CheckResult]) -> Bool
+
+pub fn world_template_json() -> @json.Json
+
+// Errors
+pub(all) suberror PackageError {
+  PackageError(message~ : String)
+}
+
+// Types and methods
+pub struct CheckResult {
+  ok : Bool
+  name : String
+  detail : String
+}
+pub fn CheckResult::to_json(Self) -> @json.Json
+
+pub struct InstallReport {
+  created : Array[String]
+  skipped : Array[String]
+  dry_run : Bool
+}
+pub fn InstallReport::to_json(Self) -> @json.Json
+
+pub struct PackageManifest {
+  id : String
+  name : String
+  version : String
+  api_version : String
+  requires_yanxin : String
+  modes : Array[String]
+  plugins : Array[PluginSpec]
+  world_template : String
+  tick_seconds : Int32
+  persona_skeleton_only : Bool
+}
+
+pub struct PluginSpec {
+  id : String
+  path : String
+  enabled : Bool
+}
+pub fn PluginSpec::new(String, String, enabled? : Bool) -> Self
+
+// Type aliases
+
+// Traits

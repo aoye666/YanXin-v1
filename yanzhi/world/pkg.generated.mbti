@@ -1,0 +1,87 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/world"
+
+import {
+  "aoye/yanxin/foundation/storage",
+  "aoye/yanxin/memory",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn act_json(WorldState, String, target? : String) -> @json.Json raise WorldError
+
+pub fn advance(WorldState, Double, window? : TickWindow?) -> Int32
+
+pub fn default_world() -> WorldState
+
+pub fn event_to_memory(@json.Json) -> @json.Json
+
+pub fn in_window(Int32, TickWindow) -> Bool
+
+pub fn look_json(WorldState, String) -> @json.Json raise WorldError
+
+pub fn page_data(WorldState) -> @json.Json
+
+pub fn parse_world(@json.Json) -> WorldState raise WorldError
+
+pub fn say_json(WorldState, String) -> @json.Json raise WorldError
+
+pub fn status_json(WorldState) -> @json.Json
+
+pub fn world_error(String) -> WorldError
+
+pub fn write_event_to_memory(@storage.Db, @memory.Bucket, @json.Json) -> @memory.MemoryItem raise WorldError
+
+// Errors
+pub(all) suberror WorldError {
+  WorldError(message~ : String)
+}
+
+// Types and methods
+pub struct Entity {
+  id : String
+  name : String
+  kind : String
+  location : String
+  description : String
+  state : @json.Json
+}
+pub fn Entity::new(String, String, kind? : String, location? : String, description? : String, state? : @json.Json) -> Self
+pub fn Entity::to_json(Self) -> @json.Json
+
+pub struct Place {
+  id : String
+  name : String
+  description : String
+  neighbors : Array[String]
+}
+pub fn Place::new(String, String, description? : String, neighbors? : Array[String]) -> Self
+pub fn Place::to_json(Self) -> @json.Json
+
+pub struct TickWindow {
+  start_minute : Int32
+  end_minute : Int32
+}
+pub fn TickWindow::new(Int32, Int32, Int32, Int32) -> Self
+
+pub struct WorldState {
+  mut tick : Int32
+  mut time_ms : Double
+  entities : Array[Entity]
+  places : Array[Place]
+  events : Array[@json.Json]
+}
+pub fn WorldState::add_entity(Self, Entity) -> Unit
+pub fn WorldState::add_place(Self, Place) -> Unit
+pub fn WorldState::entities(Self) -> Array[Entity]
+pub fn WorldState::events(Self) -> Array[@json.Json]
+pub fn WorldState::find_entity(Self, String) -> Entity?
+pub fn WorldState::find_place(Self, String) -> Place?
+pub fn WorldState::from_json(@json.Json) -> Self raise WorldError
+pub fn WorldState::new() -> Self
+pub fn WorldState::places(Self) -> Array[Place]
+pub fn WorldState::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits
