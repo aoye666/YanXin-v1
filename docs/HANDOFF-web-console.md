@@ -43,7 +43,7 @@ HTTP 服务与登录集成测试。**SSE HTTP 流、WebSocket 终端、对话/�
 
 1. SSE 端点已接线（`/api/events/*` 返回 connected + 心跳），真实事件源待接 `SseHub`。
 2. WebSocket 终端端点已接线（`/ws/terminal`，`spawn/input/read/close`），实机 PTY 验证待补（容器沙箱 `EACCES`）。
-3. 对话发送 / 任务创建 / 取消未接 `agent-engine` 的异步循环；会话 / 消息 / 任务列表只读已实现。
+3. 对话已可发送（`POST /api/chat/send` → `agent-engine.run_once`，提交 59c67e6）；任务创建 / 取消仍只读。
 4. Provider / Plugin / File 列表目前是骨架查询，`files.mbt` 的真实读写尚未挂到 `/api/files`。
 5. 真实浏览器验收（登录、导航、页面）——无头环境需用户手工验证。
 
