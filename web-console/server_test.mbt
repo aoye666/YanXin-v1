@@ -87,20 +87,34 @@ async test "server：HTTP 登录 → 401/200" {
 }
 
 ///|
-async test "server：首页返回 HTML 外壳" {
+async test "server：未登录返回登录页，已登录返回外壳" {
+  let app = @web-console.ConsoleApp::new(temp_db("http"))
+  app.auth.set_admin("admin", "pw") catch {
+    _ => fail("设置管理员失败")
+  }
   let headers : @http.Headers = Map([])
-  let result = @web-console.handle_http_request(
-    @web-console.ConsoleApp::new(temp_db("http")),
-    "GET",
-    "/",
-    headers,
-    "",
+  let anon = @web-console.handle_http_request(app, "GET", "/", headers, "") catch {
+    _ => fail("处理失败")
+  }
+  assert_eq(anon.status, 200)
+  assert_true(anon.body.contains("研心控制台"))
+  assert_true(anon.body.contains("login-form"))
+  assert_false(anon.body.contains("工作台"))
+  let token = app.auth.create_session("admin") catch {
+    _ => fail("创建会话失败")
+  }
+  let auth_headers : @http.Headers = Map([])
+  auth_headers[@http.CaseInsensitiveString("cookie")] = "yanxin_session=" +
+    token
+  let authed = @web-console.handle_http_request(
+    app, "GET", "/", auth_headers, "",
   ) catch {
     _ => fail("处理失败")
   }
-  assert_eq(result.status, 200)
-  assert_true(result.body.contains("研心控制台"))
-  assert_true(result.body.contains("工作台"))
+  assert_eq(authed.status, 200)
+  assert_true(authed.body.contains("工作台"))
+  assert_true(authed.body.contains("配置模式"))
+  assert_false(authed.body.contains("login-form"))
 }
 
 ///|

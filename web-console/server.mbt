@@ -18,22 +18,109 @@ pub fn HttpResult::new(
 }
 
 ///|
-/// 控制台首页 JS（内嵌，无外链）。
+/// 控制台前端脚本（无外链、无 innerHTML；只用 textContent / createElement）。
 pub fn app_js() -> String {
   "const $ = (id) => document.getElementById(id);\n" +
   "async function api(path, options) {\n" +
   "  const response = await fetch(path, Object.assign({credentials:'same-origin', headers:{'Content-Type':'application/json'}}, options||{}));\n" +
-  "  return await response.json();\n" +
+  "  let data = null;\n" +
+  "  try { data = await response.json(); } catch (e) { data = { ok:false, error:'invalid_json' }; }\n" +
+  "  return { status: response.status, data };\n" +
   "}\n" +
-  "document.querySelectorAll('.nav li').forEach((item) => {\n" +
-  "  item.addEventListener('click', async () => {\n" +
-  "    const page = item.dataset.page;\n" +
-  "    const content = $('content');\n" +
-  "    content.textContent = '加载中…';\n" +
-  "    const result = await api('/api/' + (page === 'overview' ? 'overview' : page));\n" +
-  "    content.textContent = JSON.stringify(result, null, 2);\n" +
+  "const TITLES = { dialogue:'对话', tasks:'任务', terminal:'终端', files:'文件', memory:'记忆',\n" +
+  "  scheduler:'定时', overview:'总览', agents:'Agent 与人格', connection:'连接与模型',\n" +
+  "  capability:'能力', system:'系统' };\n" +
+  "const API = { dialogue:'sessions', tasks:'tasks', memory:'memories', scheduler:'jobs',\n" +
+  "  overview:'overview', agents:'agents', connection:'accounts', capability:'plugins', system:'system' };\n" +
+  "function el(tag, cls, text) {\n" +
+  "  const node = document.createElement(tag);\n" +
+  "  if (cls) node.className = cls;\n" +
+  "  if (text !== undefined) node.textContent = text;\n" +
+  "  return node;\n" +
+  "}\n" +
+  "function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }\n" +
+  "function renderStats(data) {\n" +
+  "  const grid = el('div', 'grid');\n" +
+  "  const labels = { accounts:'渠道账号', jobs:'定时任务', memories:'记忆条目', agents:'Agent', tasks:'任务' };\n" +
+  "  Object.keys(labels).forEach((key) => {\n" +
+  "    const card = el('div', 'card stat');\n" +
+  "    card.appendChild(el('div', 'k', labels[key]));\n" +
+  "    card.appendChild(el('div', 'v', String(data[key] === undefined ? 0 : data[key])));\n" +
+  "    grid.appendChild(card);\n" +
   "  });\n" +
-  "});\n"
+  "  return grid;\n" +
+  "}\n" +
+  "function renderTable(rows) {\n" +
+  "  if (!Array.isArray(rows) || rows.length === 0) return el('div', 'empty', '暂无数据');\n" +
+  "  const table = el('table');\n" +
+  "  const head = el('tr');\n" +
+  "  const keys = Object.keys(rows[0]);\n" +
+  "  keys.forEach((k) => head.appendChild(el('th', null, k)));\n" +
+  "  const thead = el('thead'); thead.appendChild(head); table.appendChild(thead);\n" +
+  "  const tbody = el('tbody');\n" +
+  "  rows.forEach((row) => {\n" +
+  "    const tr = el('tr');\n" +
+  "    keys.forEach((k) => {\n" +
+  "      const value = row[k];\n" +
+  "      tr.appendChild(el('td', 'mono', typeof value === 'object' ? JSON.stringify(value) : String(value)));\n" +
+  "    });\n" +
+  "    tbody.appendChild(tr);\n" +
+  "  });\n" +
+  "  table.appendChild(tbody);\n" +
+  "  return table;\n" +
+  "}\n" +
+  "async function show(page) {\n" +
+  "  const content = $('content');\n" +
+  "  if (!content) return;\n" +
+  "  document.querySelectorAll('.nav li').forEach((item) => item.classList.toggle('active', item.dataset.page === page));\n" +
+  "  const title = $('page-title');\n" +
+  "  if (title) title.textContent = TITLES[page] || page;\n" +
+  "  clear(content);\n" +
+  "  content.appendChild(el('div', 'empty', '加载中…'));\n" +
+  "  const resource = API[page] || page;\n" +
+  "  const result = await api('/api/' + resource);\n" +
+  "  clear(content);\n" +
+  "  if (result.status === 401) { location.href = '/'; return; }\n" +
+  "  if (!result.data || !result.data.ok) {\n" +
+  "    content.appendChild(el('div', 'card err', '请求失败：' + ((result.data && result.data.error) || result.status)));\n" +
+  "    return;\n" +
+  "  }\n" +
+  "  const data = result.data.data;\n" +
+  "  const card = el('div', 'card');\n" +
+  "  if (page === 'overview' && data && typeof data === 'object' && !Array.isArray(data)) {\n" +
+  "    card.appendChild(renderStats(data));\n" +
+  "  } else if (page === 'system' && data && typeof data === 'object' && !Array.isArray(data)) {\n" +
+  "    Object.keys(data).forEach((k) => {\n" +
+  "      const line = el('div', 'mono');\n" +
+  "      line.textContent = k + ': ' + (typeof data[k] === 'object' ? JSON.stringify(data[k]) : data[k]);\n" +
+  "      card.appendChild(line);\n" +
+  "    });\n" +
+  "  } else if (Array.isArray(data)) {\n" +
+  "    card.appendChild(renderTable(data));\n" +
+  "  } else {\n" +
+  "    card.appendChild(el('div', 'empty', '该页面暂无数据'));\n" +
+  "  }\n" +
+  "  content.appendChild(card);\n" +
+  "}\n" +
+  "const loginForm = $('login-form');\n" +
+  "if (loginForm) {\n" +
+  "  loginForm.addEventListener('submit', async (event) => {\n" +
+  "    event.preventDefault();\n" +
+  "    const msg = $('login-msg');\n" +
+  "    msg.textContent = '登录中…';\n" +
+  "    const result = await api('/api/login', { method:'POST', body: JSON.stringify({ username: $('username').value, password: $('password').value }) });\n" +
+  "    if (result.status === 200 && result.data && result.data.ok) { location.href = '/'; }\n" +
+  "    else { msg.textContent = '登录失败：' + ((result.data && result.data.error) || result.status); }\n" +
+  "  });\n" +
+  "}\n" +
+  "document.querySelectorAll('.nav li[data-page]').forEach((item) => {\n" +
+  "  item.addEventListener('click', () => show(item.dataset.page));\n" +
+  "});\n" +
+  "const logout = $('logout');\n" +
+  "if (logout) logout.addEventListener('click', async () => { await api('/api/logout', { method:'POST' }); location.href = '/'; });\n" +
+  "const refresh = $('refresh');\n" +
+  "if (refresh) refresh.addEventListener('click', () => { const active = document.querySelector('.nav li.active'); show(active ? active.dataset.page : 'overview'); });\n" +
+  "if ($('content')) show('overview');\n"
 }
 
 ///|
@@ -66,9 +153,21 @@ pub fn handle_http_request(
   body_text : String,
 ) -> HttpResult raise ConsoleError {
   if path == "/" || path == "/index.html" {
+    let cookie = header_value(headers, "cookie")
+    let authed = match parse_cookie(cookie, "yanxin_session") {
+      Some(token) => app.auth.verify_session(token) catch { _ => false }
+      None => false
+    }
+    if authed {
+      return HttpResult::new(
+        200,
+        render_shell(),
+        content_type="text/html; charset=utf-8",
+      )
+    }
     return HttpResult::new(
       200,
-      render_shell(),
+      render_login(),
       content_type="text/html; charset=utf-8",
     )
   }

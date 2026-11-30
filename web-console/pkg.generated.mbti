@@ -46,6 +46,8 @@ pub fn parse_cookie(String, String) -> String?
 
 pub async fn read_file(String, String) -> String raise ConsoleError
 
+pub fn render_login() -> String
+
 pub fn render_shell() -> String
 
 pub async fn resolve_workspace_path(String, String) -> String raise ConsoleError
