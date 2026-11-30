@@ -7,29 +7,34 @@
 
 ## 0. 一句话现状
 
+**仓库**：<https://cnb.cool/aoye666/yanxin-v1>（CNB **私有**，monorepo，`moon.work` 含 `yanxin` + `yanzhi`）
 **12 个模块的 SPEC 全部走完**，可运行产物齐备：
 
-| 仓库 | 模块 | 状态 |
+| 仓库目录 | 模块 | 状态 |
 | --- | --- | --- |
-| `yanxin` | foundation / agent-engine / memory / plugin-system / scheduler / tool-runtime / channel-gateway | ✅ 全部任务完成 |
-| `yanxin` | llm-gateway | ✅ 13/13（并发限流 / vault 接线 / provider.models 严格校验列为后续） |
-| `yanxin` | web-console | ✅ 认证 + 登录页 + 工作台渲染 + SSE/WS 端点 + 任务/会话/定时 API |
-| `yanxin` | ops-distribution | ✅ CLI（version/console/migrate）+ 安装器 + systemd + Docker + 打包 + CI |
-| `yanzhi` | yanzhi-plugins（world / companion / group / media / preset） | ✅ 纯逻辑层（25 测试） |
-| `yanzhi` | yanzhi-agent | ✅ 包清单 + 组装 + boot.md + verify + `yanzhi` CLI |
+| `yanxin/` | foundation / agent-engine / memory / plugin-system / scheduler / tool-runtime / channel-gateway | ✅ 全部任务完成 |
+| `yanxin/` | llm-gateway | ✅ 13/13（vault 接线 / provider.models 严格校验待补） |
+| `yanxin/` | web-console | ✅ 认证 + 登录页 + 工作台 + SSE/WS + 对话发送；任务创建待补 |
+| `yanxin/` | ops-distribution | ✅ CLI（version/console/migrate）+ 安装器 + systemd + Docker + 打包 + CI |
+| `yanzhi/` | yanzhi-plugins（world / companion / group / media / preset） | ✅ 纯逻辑层（25 测试） |
+| `yanzhi/` | yanzhi-agent | ✅ 包清单 + 组装 + boot.md + verify + `yanzhi` CLI |
 
-- **yanxin**：`moon check` 0 errors，**227 测试通过**
-- **yanzhi**：6 个包 **25 测试通过**
-- 发行包 `dist/yanxin-linux-x64.tar.gz` 可构建，`verify-release.sh` 通过
-- Web 控制台实测：登录 → 总览卡片 → 各页面渲染（截图 `yanxin/dist/console-live.png`）
+- **测试**：`moon check` 0 errors；`moon test` **yanxin 232 + yanzhi 25 全绿**
+- 发行包可构建，`ops-distribution/scripts/verify-release.sh` 通过
+- Web 控制台 agent-browser 实测：登录 → 总览卡片 → 各页面渲染
 
 ## 0.1 剩余工作（按优先级）
 
-1. **web-console 对话发送 / 任务创建**：接 `agent-engine` 的 `run_once` / `run_stream`（目前只读列表）。
-2. **yanzhi 插件打包**：五组插件编译成 sidecar 可执行文件，接 `plugin-system` 启动编排。
-3. **llm-gateway 收尾**：并发限流（令牌桶）、vault 密钥读取、`provider.models` 严格校验。
-4. **真实渠道联调**：Milky 协议端（LLBot / Milky.Net）私聊 + 群聊。
-5. **人类 review**：`tasks/todo-llm-gateway.md` 最后一项。
+| # | 工作 | 入口 | 备注 |
+| --- | --- | --- | --- |
+| 1 | **web-console 任务创建 / 取消** | `yanxin/web-console/api.mbt` | 对话已可发送（`/api/chat/send`）；任务只读 |
+| 2 | **SSE 真实事件源** | `yanxin/web-console/sse.mbt` + `server.mbt` | 端点已通，事件源待接日志 / 任务轨迹 / 聊天 chunk |
+| 3 | **yanzhi 插件打包为 sidecar** | `yanzhi/{world,companion,group,media,preset}/` | 当前是库；需编译成可执行 + `plugin-system` 启动编排 |
+| 4 | **llm-gateway vault 密钥读取** | `yanxin/llm-gateway/governance.mbt` | 现在只读 `YANXIN_KEY_<REF>` 环境变量 |
+| 5 | **provider.models 严格校验** | `yanxin/llm-gateway/retry.mbt` | 端点层已校验别名；候选 model 未校验 |
+| 6 | **真实渠道联调（Milky）** | `yanxin/channel-gateway/milky.mbt` | 需要 LLBot / Milky.Net 协议端 |
+| 7 | **ops-distribution 真机验证** | `yanxin/ops-distribution/installer/` | 当前环境无 root/systemd，只跑了 `--dry-run` |
+| 8 | **人类 review** | `yanxin/tasks/todo-llm-gateway.md` | 账本最后一项 |
 
 ## 0.2 服务器自检记录（2026-11-30 重启后）
 
@@ -42,21 +47,35 @@
 ## 1. 立刻能做的事
 
 ```bash
-cd /data/dsh/home/yanzhi-v1/yanxin
+# 0) 克隆（HTTPS + 访问令牌：用户名 cnb，密码 token）
+git clone https://cnb.cool/aoye666/yanxin-v1
+cd yanxin-v1
 
-# 检查（约 3 分钟）
-./scripts/test-native.sh          # moon check + test + fmt --check
+export PATH="$HOME/.moon/bin:$PATH"
+export MOON_CC="$HOME/toolchain/cc-wrapper.sh"
 
-# 构建
-./scripts/build-native.sh
+# 1) 全仓检查（workspace 会同时检查 yanxin + yanzhi）
+moon check                        # 预期 0 errors
+moon test                         # 预期 yanxin 232 + yanzhi 25 全绿
+moon fmt --check
 
-# 冒烟
-./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe --help
-./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe init --data-dir /tmp/t1
-./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe doctor --data-dir /tmp/t1
+# 2) 构建 CLI
+cd yanxin && ./scripts/build-native.sh
+
+# 3) 冒烟
+BIN=./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe
+$BIN version --json
+$BIN init --data-dir /tmp/t1
+$BIN doctor --data-dir /tmp/t1
+
+# 4) 起 Web 控制台（首次会打印初始管理员密码）
+$BIN console --data-dir /tmp/t1 --port 8787
+
+# 5) 装研志
+cd ../yanzhi && ./build 2>/dev/null || moon build cmd/yanzhi --release --target native
 ```
 
-预期：`Total tests: 227, passed: 227, failed: 0`。
+预期：`moon check` 0 errors；`moon test` 全绿；`yanxin version --json` 输出 `{"version":"0.1.0",...}`。
 
 ---
 
@@ -85,33 +104,44 @@ cd /data/dsh/home/yanzhi-v1/yanxin
 
 ---
 
-## 3. 目录结构
+## 3. 仓库与目录结构
 
-```text
-/data/dsh/home/yanzhi-v1/
-├── HANDOFF.md                  ← 本文
-├── CAPABILITY-MAP.md           ← 12 模块能力地图（已批准）
-├── SPEC-foundation.md          ← foundation spec（已批准）
-├── SPEC-llm-gateway.md         ← llm-gateway spec（已批准）
-├── docs/
-│   └── DECISION-PACK.md        ← 成本/风险/方案对比（决策用）
-└── yanxin/                     ← 基底仓库（git 已初始化，基线 ba9613a）
-    ├── moon.mod                ← 依赖：async@0.22.5、moonyaml@0.2.1
-    ├── foundation/             ← 9 个包，见 §6
-    ├── llm-gateway/            ← 主包（非子包，MoonBit 子包需独立 moon.pkg 很麻烦）
-    ├── cmd/yanxin/             ← CLI：init/doctor/serve/gateway/backup/restore
-    ├── docs/                   ← foundation.md / IPC.md / HANDOFF-*.md
-    ├── tasks/                  ← plan.md + todo.md（foundation）；plan/todo-llm-gateway.md
-    ├── scripts/                ← build-native / test-native / bench-foundation / soak-foundation
-    ├── tests/bench/README.md   ← 性能基线
-    └── examples/config.yml
+**仓库**：<https://cnb.cool/aoye666/yanxin-v1>（CNB **私有仓**；认证：用户名填 `cnb`，密码填访问令牌，令牌需有该仓库读权限）
+
+```bash
+git clone https://cnb.cool/aoye666/yanxin-v1 yanxin-v1
 ```
 
-**可复用的现有代码**：`/data/dsh/home/yanxin/repo/moon/`（旧研心仓库）
-- 9 个包共 6,850 行 **零 js 依赖，可直接搬**（qqbot 1193 / setup 988 / memory 782 / audit 721 / schedule 486 / window 461 / admin 435 / console 365 / media 128 / world 的纯逻辑 1291）
-- `world` 的 `bind.mbt`+`host.mbt`+`loop.mbt` 共 740 行依赖 `@js_async`，需换 native 实现
+**这是 monorepo**：`moon.work` 声明了两个 MoonBit 模块，workspace 依赖可直接解析。
 
----
+```text
+yanxin-v1/
+├── moon.work                   ← workspace：./yanxin + ./yanzhi
+├── README.md                   ← 项目总览
+├── HANDOFF.md                  ← 本文（先读）
+├── CAPABILITY-MAP.md           ← 12 模块能力地图（已批准）
+├── SPEC-<module>.md            ← 12 份模块规格
+├── docs/DECISION-PACK.md       ← 成本/风险/方案对比
+├── yanxin/                     ← 基底（git 历史保留）
+│   ├── moon.mod                ← 依赖 async@0.22.5、moonyaml@0.2.1、本地 aoye/yanxin
+│   ├── foundation/             ← 9 个包 + 5 个 C stub（SQLite/SHA256/OpenSSL/UDS/PTY）
+│   ├── llm-gateway/ agent-engine/ memory/ plugin-system/
+│   ├── scheduler/ tool-runtime/ channel-gateway/ web-console/
+│   ├── ops-distribution/       ← installer / systemd / docker / scripts / ci / docs
+│   ├── cmd/yanxin/             ← CLI：init/doctor/serve/gateway/backup/restore/console/migrate/version
+│   ├── docs/                   ← HANDOFF-<module>.md（每模块的坑与偏差）
+│   ├── tasks/                  ← plan-*.md + todo-*.md（账本）
+│   └── scripts/                ← build-native / test-native / ...
+└── yanzhi/                     ← 官方 Agent（git 历史保留）
+    ├── world/ companion/ group/ media/ preset/   ← 五组插件（纯逻辑层）
+    ├── agent/                  ← 包清单 / 组装 / boot.md / verify
+    ├── cmd/yanzhi/             ← install / verify / version
+    └── docs/HANDOFF-yanzhi-agent.md
+```
+
+**可参考的旧代码**：`/data/dsh/home/yanxin/repo/moon/`（旧研心 TS 仓库里的 MoonBit 包）
+- 9 个包共 6,850 行零 js 依赖（qqbot / setup / memory / audit / schedule / window / admin / console / media / world 纯逻辑）
+- `world` 的 `bind.mbt`+`host.mbt`+`loop.mbt` 共 740 行依赖 `@js_async`，需换 native 实现
 
 ## 4. 环境与构建（踩坑清单，必读）
 

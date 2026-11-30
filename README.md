@@ -3,13 +3,17 @@
 **研心（yanxin）** = MoonBit native、无 DSH、多进程的开源 Agent 基底。
 **研志（yanzhi）** = 跑在研心上的官方 Agent（四模式 + 五组官方插件）。
 
-本仓库是 **monorepo**，含两个 MoonBit 模块（`moon.work` 已声明 workspace）：
+> 仓库为 **私有**。克隆时用户名填 `cnb`，密码填 CNB 访问令牌。
+
+## 仓库结构（monorepo）
+
+`moon.work` 声明 workspace，两个 MoonBit 模块一起构建：
 
 ```text
 .
-├── moon.work              # workspace：yanxin + yanzhi
-├── yanxin/                # 基底（12 个模块中的 10 个）
-├── yanzhi/                # 官方 Agent（plugins + agent 安装器）
+├── moon.work              # workspace：./yanxin + ./yanzhi
+├── yanxin/                # 基底（10 个模块）
+├── yanzhi/                # 官方 Agent（五组插件 + 安装器）
 ├── CAPABILITY-MAP.md      # 12 模块能力地图（已批准）
 ├── SPEC-<module>.md       # 各模块规格（12 份）
 ├── HANDOFF.md             # ★ 交接文档，先读这个
@@ -19,6 +23,10 @@
 ## 30 秒上手
 
 ```bash
+# 私有仓：用户名 cnb，密码填访问令牌
+git clone https://cnb.cool/aoye666/yanxin-v1
+cd yanxin-v1
+
 export PATH="$HOME/.moon/bin:$PATH"
 export MOON_CC="$HOME/toolchain/cc-wrapper.sh"   # native 编译需要 zig cc wrapper
 
@@ -31,15 +39,17 @@ moon fmt --check
 
 ```bash
 cd yanxin && ./scripts/build-native.sh
-./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe --help
+BIN=./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe
 
-# 起 Web 控制台（首次启动会打印初始管理员密码）
-./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe \
-  console --data-dir /tmp/yanxin-demo --port 8787
+$BIN version --json
+$BIN init --data-dir /tmp/yanxin-demo
+$BIN doctor --data-dir /tmp/yanxin-demo
+
+# Web 控制台（首次启动打印初始管理员密码）
+$BIN console --data-dir /tmp/yanxin-demo --port 8787
 
 # 装研志
-./_build/native/release/build/aoye/yanzhi/cmd/yanzhi/yanzhi.exe \
-  install --data-dir /tmp/yanxin-demo
+cd ../yanzhi && moon build cmd/yanzhi --release --target native
 ```
 
 ## 状态
@@ -60,7 +70,7 @@ cd yanxin && ./scripts/build-native.sh
 - **先读 `HANDOFF.md`**：现状、剩余工作、环境坑、MoonBit 语法坑都在里面。
 - 模块级细节看 `yanxin/docs/HANDOFF-<module>.md`。
 - 每步跑 `moon check` + `moon test`；改完跑 `moon fmt`。
-- 生产运行时版本钉子：`moonbitlang/async@0.22.5`（0.22.10 与 moonc 不兼容）。
+- 依赖版本钉子：`moonbitlang/async@0.22.5`（0.22.10 与 moonc 不兼容）。
 - 不要把真实密钥写进 `config.yml`；provider key 走环境变量 `YANXIN_KEY_<REF>`。
 
 ## 许可

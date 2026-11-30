@@ -61,8 +61,6 @@ pub fn security_headers() -> Map[String, String]
 
 pub async fn send_message(@storage.Db, String, String, String, String, mode_name? : String) -> ChatOutcome raise ChatError
 
-pub async fn send_message_or_error(@storage.Db, String, String, String, String, mode_name? : String) -> SendResult raise ChatError
-
 pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
 
 pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
