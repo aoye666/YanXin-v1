@@ -59,6 +59,7 @@ pub fn Job::in_window(Self, Double, Int32) -> Bool raise JobError
 pub fn Job::kind(Self) -> JobKind
 pub fn Job::last_fired_at(Self) -> Double?
 pub fn Job::name(Self) -> String
+pub fn Job::new(String, String, JobKind, String, payload? : String, window_json? : String, enabled? : Bool, next_fire_at? : Double?, last_fired_at? : Double?) -> Self
 pub fn Job::next_fire(Self, Double, Int32) -> Double? raise JobError
 pub fn Job::next_fire_at(Self) -> Double?
 pub fn Job::payload(Self) -> String
