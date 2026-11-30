@@ -42,7 +42,7 @@ pub fn estimate_tokens(String) -> Int32
 
 pub fn find_provider(GatewayConfig, String) -> ProviderConfig raise LlmError
 
-pub async fn handle_request(GatewayConfig, (String) -> String, @storage.Db?, @http.Request, @http.ServerConnection) -> Unit
+pub async fn handle_request(GatewayConfig, (String) -> String, @storage.Db?, @http.Request, @http.ServerConnection, limiter? : Limiter) -> Unit
 
 pub fn has_model_alias(GatewayConfig, String) -> Bool
 
@@ -135,6 +135,18 @@ pub struct Governance {
   max_concurrency : Int32
   retry_base_ms : Int32
 }
+
+pub struct Limiter {
+  max : Int32
+  mut current : Int32
+}
+pub async fn Limiter::acquire(Self, poll_ms? : Int32) -> Unit
+pub fn Limiter::current(Self) -> Int32
+pub fn Limiter::has_capacity(Self) -> Bool
+pub fn Limiter::max(Self) -> Int32
+pub fn Limiter::new(Int32) -> Self
+pub fn Limiter::release(Self) -> Unit
+pub fn Limiter::try_acquire(Self) -> Bool
 
 pub struct ModelAlias {
   alias_name : String

@@ -165,6 +165,7 @@ pub async fn handle_request(
   db : @storage.Db?,
   request : @http.Request,
   conn : @http.ServerConnection,
+  limiter? : Limiter,
 ) -> Unit {
   let path = request.path
   match classify_path(path) {
@@ -261,6 +262,15 @@ pub async fn handle_request(
       }
       return
     }
+    match limiter {
+      Some(slot) => slot.acquire() catch { _ => () }
+      None => ()
+    }
+    defer (match limiter {
+      Some(slot) => slot.release()
+      None => ()
+    })
+
     let result = chat_with_route(config, key_lookup, model, chat_request) catch {
       error => {
         error_response(conn, 502, "Bad Gateway", LlmError::message(error))

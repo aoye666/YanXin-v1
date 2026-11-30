@@ -74,8 +74,16 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
     println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
   }
   let key_lookup = fn(reference : String) -> String { lookup_key(reference) }
+  let limiter = @llm-gateway.Limiter::new(config.governance.max_concurrency)
   server.run_forever((request, _reader, conn) => {
-    @llm-gateway.handle_request(config, key_lookup, Some(db), request, conn)
+    @llm-gateway.handle_request(
+      config,
+      key_lookup,
+      Some(db),
+      request,
+      conn,
+      limiter~,
+    )
   })
 }
 
