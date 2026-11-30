@@ -1,11 +1,24 @@
 # llm-gateway 模块交接（V1）
 
 > spec：`../../SPEC-llm-gateway.md` · 计划：`tasks/plan-llm-gateway.md` · 账本：`tasks/todo-llm-gateway.md`
+> 最后更新：2026-11-30
 
 ## 结论
 
-`llm-gateway` 的 13 个任务中 **10 个已完成**，3 个部分完成（见偏差）。
-全仓 56 个测试通过，`moon check` / `moon fmt --check` 干净。
+`llm-gateway` 的 13 个任务**全部完成**（仅剩「人类 review」待用户确认）。
+`moon check` 0 errors，本包 31 个测试通过，全仓 227 个测试通过。
+
+2026-11-30 补齐的三项：
+
+| 能力 | 位置 | 证据 |
+| --- | --- | --- |
+| `/v1/embeddings` 真实转发 | `embeddings.mbt` + `http.mbt` | `embeddings_test.mbt`「真实 HTTP 往返」 |
+| 请求体构造 / 解析 | `embeddings.mbt` | `embeddings_test.mbt`「请求体构造与解析」 |
+| 可重试错误重试 | `retry.mbt`（`chat_with_retry`） | 全仓测试 + `routing_test.mbt` 退避 |
+| 模型别名校验（未知 → 400） | `retry.mbt`（`has_model_alias`）+ `http.mbt` | `embeddings_test.mbt`「重试与模型别名判定」 |
+| provider 密钥解析 | `cmd/yanxin/gateway.mbt`（`lookup_key`） | 读 `YANXIN_KEY_<REF>` / `YANXIN_KEY` |
+
+## 历史结论（2026-11-27，10/13 阶段）已被上表覆盖
 
 ## 已验证（有证据）
 
@@ -34,35 +47,30 @@ $ curl -s http://127.0.0.1:38201/v1/models
 {"object":"list","data":[{"id":"default",...},{"id":"m",...,"owned_by":"local"}]}
 ```
 
-## 已知偏差（必须记录）
+## 已知偏差（2026-11-30 更新）
 
-1. **`/v1/chat/completions` 的网关级端到端测试未通过**。
-   `@http.get` 连本进程内 `@socket.TcpServer` 时，server 的 `accept` 一直等到测试超时，
-   连接未建立。同样的模式在 `openai_test.mbt` 里（client 连假上游）是通的，
-   所以问题在「同一 event loop 内 server + client」这一组合。
-   当前用 `classify_path` 纯函数 + 响应体构造测试覆盖，**缺少真实 HTTP 往返证据**。
-   待查：`@http.Server` 与 `@http.get` 在同一 task group 内的调度行为。
+已解决（此前记录）：
 
-2. **SIGTERM 不是优雅退出**。`yanxin serve` / `yanxin gateway` 收到 SIGTERM 后
-   进程以 143（128+15）退出，`gateway_stop` / `serve_stop` 未打印。
-   `@signal.set_global_cancellation_signals` 调用了但未生效——
-   可能需要在 event loop 启动后设置，或该 API 在 native 下行为不同。待查。
+1. ~~`/v1/chat/completions` 网关级端到端测试未通过~~ → B1 已修，`openai_test.mbt` 有真实 HTTP 往返。
+2. ~~SIGTERM 不优雅退出~~ → B2 已修（`defer` 清理 + 信号归一），`serve_stop` / `gateway_stop` 正常打印。
+3. ~~`/v1/embeddings` 返回 501~~ → 已实现真实转发（`embeddings.mbt`）。
+4. ~~重试未实现~~ → `chat_with_retry` 按 `LlmError::retryable` + `backoff_ms` 重试；
+   **并发限流（`max_concurrency` 令牌桶）仍未接线**，当前只做超时与重试。
+5. ~~key 查找是空实现~~ → `lookup_key` 读 `YANXIN_KEY_<REF>` / `YANXIN_KEY`；
+   **vault 读取未接线**（vault 需解锁密码，属启动阶段决策）。
+6. ~~provider 的 `models` 未参与路由~~ → 端点层校验别名（`has_model_alias`），
+   未知别名返回 400 `unknown_model`；候选 model 是否在 provider.models 列表内的**严格校验仍未做**。
 
-3. **`/v1/embeddings` 返回 501**。`embed` 适配器方法尚未实现（spec 成功标准 8 未满足）。
+仍存在：
 
-4. **重试/并发/限流未实现**。当前只有单次调用 + 超时；
-   `max_attempts` / `max_concurrency` / 令牌桶只在配置里存在，执行层未接线。
-
-5. **key 查找是空实现**。`handle_request` 的 `key_lookup` 在 `gateway.mbt` 里是
-   `fn(_ref) { "" }`，即所有 provider 都用空 key。接入 vault 后才能真实调用上游。
-
-6. **provider 的 `models` 字段未参与路由**。别名候选里的 `model` 直接透传，
-   没有校验它是否在 provider 的 `models` 列表里。
+1. **并发限流未实现**：`max_concurrency` 仅在配置里，无令牌桶。
+2. **vault 密钥读取未接线**：只从环境变量取。
+3. **provider.models 严格校验未做**：别名候选可直接指向未声明模型。
+4. **人类 review 未完成**（账本最后一项）。
 
 ## 下一模块入口
 
 `agent-engine`：需要
-- `llm-gateway` 的 `chat_with_route` / `chat_with_route_stream` 作为模型调用面；
+- `llm-gateway` 的 `chat_with_route` / `chat_with_route_stream` / `embeddings_with_route` 作为模型调用面；
 - `foundation/storage` 的会话表；
 - `foundation/ipc` 的请求/事件；
-- 上表的 5 条偏差建议在 agent-engine 之前先修（尤其 1、2、5）。

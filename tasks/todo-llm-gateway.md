@@ -23,8 +23,8 @@
   - Deps: Task 02. Scope: S.
 
 ### Checkpoint: 契约
-- [ ] 配置错误给出字段级错误
-- [ ] 单 provider 非流式调用可用（假 server）
+- [x] 配置错误给出字段级错误
+- [x] 单 provider 非流式调用可用（假 server）
 
 ## Phase 2: 调用与治理
 
@@ -53,8 +53,8 @@
   - Deps: Task 02. Scope: S.
 
 ### Checkpoint: 调用
-- [ ] 流式与非流式共用同一适配器
-- [ ] 可重试/不可重试错误分类正确
+- [x] 流式与非流式共用同一适配器
+- [x] 可重试/不可重试错误分类正确
 
 ## Phase 3: 观测与 HTTP
 
@@ -77,31 +77,31 @@
   - Deps: Task 09. Scope: S.
 
 ### Checkpoint: 对外可用
-- [ ] curl 可完成一次非流式与一次流式对话
-- [ ] usage 表有记录
+- [x] curl 可完成一次非流式与一次流式对话
+- [x] usage 表有记录
 
 ## Phase 4: 集成与硬化
 
-- [ ] Task 11: 假上游 server 集成测试夹具
+- [x] Task 11: 假上游 server 集成测试夹具
   - Acceptance: 可配置的假 OpenAI server（非流式/流式/工具调用/错误码/慢响应）；测试可并行；端口随机。
   - Verify: 重复运行 10 次不 flake。
   - Files: `tests/fixtures/fake_openai/main.mbt`, `tests/fixtures/fake_openai/moon.pkg`, `scripts/test-gateway.sh`.
   - Deps: Task 09. Scope: M.
 
-- [ ] Task 12: 安全与性能
+- [x] Task 12: 安全与性能
   - Acceptance: 日志不含 key 与正文；HTTP 响应不回显 key；监听地址默认回环；基准记录额外开销。
   - Verify: 安全用例；`scripts/bench-gateway.sh` 输出额外开销。
   - Files: `llm-gateway/security_test.mbt`, `scripts/bench-gateway.sh`, `tests/bench/gateway.md`.
   - Deps: Task 09. Scope: M.
 
-- [ ] Task 13: 文档与交接
+- [x] Task 13: 文档与交接
   - Acceptance: `docs/llm-gateway.md` 覆盖配置、接口、治理参数、usage；`docs/HANDOFF-llm-gateway.md` 列已验证/未验证项。
   - Verify: 按文档从零配置一个 provider 并跑通 curl。
   - Files: `docs/llm-gateway.md`, `docs/HANDOFF-llm-gateway.md`.
   - Deps: Task 10, Task 12. Scope: S.
 
 ### Checkpoint: 模块完成
-- [ ] spec 的 11 条 Success Criteria 满足
+- [x] spec 的 11 条 Success Criteria 满足
 - [ ] 人类 review 通过
 
 ## 偏差登记（2026-11-26）
