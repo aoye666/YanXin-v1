@@ -1,0 +1,552 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/milky-sdk"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn event_ws_url(String, String) -> String
+
+pub fn incoming_segment_to_onebot(IncomingSegment) -> @json.Json
+
+pub fn json_array(@json.Json, String) -> Array[@json.Json]
+
+pub fn json_bool(@json.Json, String) -> Bool
+
+pub fn json_int(@json.Json, String) -> Int64
+
+pub fn json_obj(@json.Json, String) -> @json.Json
+
+pub fn json_parse(String) -> @json.Json
+
+pub fn json_str(@json.Json, String) -> String
+
+pub fn message2text(Array[IncomingSegment]) -> String
+
+pub fn message2text_event(MilkyEvent) -> String
+
+pub fn message2text_event_with_sender(MilkyEvent) -> String
+
+pub fn message2text_message(IncomingMessage) -> String
+
+pub fn message2text_with_sender(Array[IncomingSegment], String) -> String
+
+pub fn onebot_text(Array[IncomingSegment]) -> String
+
+pub fn outgoing_from_onebot(@json.Json) -> Array[OutgoingSegment]
+
+pub fn outgoing_segments_to_json(Array[OutgoingSegment]) -> @json.Json
+
+pub fn parse_group_notification(@json.Json) -> GroupNotification?
+
+pub fn parse_incoming_message(@json.Json) -> IncomingMessage
+
+pub fn parse_segments(Array[@json.Json]) -> Array[IncomingSegment]
+
+pub fn run_sync(async () -> Unit) -> Unit
+
+pub fn segment_to_text(IncomingSegment) -> String
+
+pub fn to_onebot_event(MilkyEvent, String, String) -> @json.Json?
+
+// Errors
+pub(all) suberror MilkyError {
+  MilkyApiError(retcode~ : Int64, message~ : String)
+  MilkyHttpError(status~ : Int32, message~ : String)
+}
+
+// Types and methods
+pub(all) struct ApiResponse {
+  status : String
+  retcode : Int64
+  data : @json.Json
+  message : String
+}
+pub fn ApiResponse::parse(@json.Json) -> Self
+
+pub(all) struct CommandEntry {
+  command : String
+  prefix : String
+  handler : async (MilkyEvent, String) -> Unit
+}
+
+pub(all) struct CreateFolderResult {
+  folder_id : String
+}
+
+pub(all) enum EventCategory {
+  MessageCategory
+  NoticeCategory
+  RequestCategory
+}
+pub fn EventCategory::to_string(Self) -> String
+
+pub(all) enum EventType {
+  MessageReceive
+  MessageRecall
+  FriendRequest
+  FriendNudge
+  FriendFileUpload
+  GroupJoinRequest
+  GroupInvitedJoinRequest
+  GroupInvitation
+  GroupAdminChange
+  GroupMemberIncrease
+  GroupMemberDecrease
+  GroupNameChange
+  GroupEssenceMessageChange
+  GroupMessageReaction
+  GroupMute
+  GroupWholeMute
+  GroupNudge
+  GroupFileUpload
+  BotOffline
+}
+pub fn EventType::from_string(String) -> Self?
+pub fn EventType::to_string(Self) -> String
+
+pub(all) struct FileDownloadUrl {
+  download_url : String
+}
+
+pub(all) struct FriendCategoryEntity {
+  category_id : String
+  category_name : String
+}
+pub fn FriendCategoryEntity::from_json(@json.Json) -> Self
+
+pub(all) struct FriendEntity {
+  user_id : String
+  nickname : String
+  sex : Sex
+  qid : String
+  remark : String
+  category : FriendCategoryEntity
+}
+pub fn FriendEntity::from_json(@json.Json) -> Self
+
+pub(all) struct FriendMessage {
+  message_scene : MessageScene
+  peer_id : String
+  message_seq : String
+  sender_id : String
+  time : Int64
+  segments : Array[IncomingSegment]
+  friend : FriendEntity
+}
+
+pub(all) struct FriendRequest {
+  time : Int64
+  initiator_id : String
+  initiator_uid : String
+  target_user_id : String
+  target_user_uid : String
+  state : RequestState
+  comment : String
+  via : String
+  is_filtered : Bool
+}
+pub fn FriendRequest::from_json(@json.Json) -> Self
+
+pub(all) struct GroupAdminChangeNotification {
+  group_id : String
+  notification_seq : String
+  target_user_id : String
+  is_set : Bool
+  operator_id : String
+}
+
+pub(all) struct GroupAnnouncementEntity {
+  group_id : String
+  announcement_id : String
+  user_id : String
+  time : Int64
+  content : String
+  image_url : String
+}
+pub fn GroupAnnouncementEntity::from_json(@json.Json) -> Self
+
+pub(all) struct GroupEntity {
+  group_id : String
+  group_name : String
+  member_count : Int64
+  max_member_count : Int64
+}
+pub fn GroupEntity::from_json(@json.Json) -> Self
+
+pub(all) struct GroupEssenceMessage {
+  group_id : String
+  message_seq : String
+  message_time : Int64
+  sender_id : String
+  sender_name : String
+  operator_id : String
+  operator_name : String
+  operation_time : Int64
+  segments : Array[IncomingSegment]
+}
+
+pub(all) struct GroupFileEntity {
+  group_id : String
+  file_id : String
+  file_name : String
+  parent_folder_id : String
+  file_size : Int64
+  uploaded_time : Int64
+  expire_time : Int64?
+  uploader_id : String
+  downloaded_times : Int64
+}
+pub fn GroupFileEntity::from_json(@json.Json) -> Self
+
+pub(all) struct GroupFolderEntity {
+  group_id : String
+  folder_id : String
+  parent_folder_id : String
+  folder_name : String
+  created_time : Int64
+  last_modified_time : Int64
+  creator_id : String
+  file_count : Int64
+}
+pub fn GroupFolderEntity::from_json(@json.Json) -> Self
+
+pub(all) struct GroupInvitedJoinRequestNotification {
+  group_id : String
+  notification_seq : String
+  initiator_id : String
+  target_user_id : String
+  state : RequestState
+  operator_id : String?
+}
+
+pub(all) struct GroupJoinRequestNotification {
+  group_id : String
+  notification_seq : String
+  is_filtered : Bool
+  initiator_id : String
+  state : RequestState
+  comment : String
+  operator_id : String?
+}
+
+pub(all) struct GroupMemberEntity {
+  user_id : String
+  nickname : String
+  sex : Sex
+  group_id : String
+  card : String
+  title : String
+  level : Int64
+  role : Role
+  join_time : Int64
+  last_sent_time : Int64
+  shut_up_end_time : Int64?
+}
+pub fn GroupMemberEntity::from_json(@json.Json) -> Self
+
+pub(all) struct GroupMemberKickNotification {
+  group_id : String
+  notification_seq : String
+  target_user_id : String
+  operator_id : String
+}
+
+pub(all) struct GroupMemberQuitNotification {
+  group_id : String
+  notification_seq : String
+  target_user_id : String
+}
+
+pub(all) struct GroupMessage {
+  message_scene : MessageScene
+  peer_id : String
+  message_seq : String
+  sender_id : String
+  time : Int64
+  segments : Array[IncomingSegment]
+  group : GroupEntity
+  group_member : GroupMemberEntity
+}
+
+pub(all) enum GroupNotification {
+  JoinRequest(GroupJoinRequestNotification)
+  AdminChange(GroupAdminChangeNotification)
+  MemberKick(GroupMemberKickNotification)
+  MemberQuit(GroupMemberQuitNotification)
+  InvitedJoinRequest(GroupInvitedJoinRequestNotification)
+}
+pub fn GroupNotification::group_id(Self) -> String
+pub fn GroupNotification::notification_seq(Self) -> String
+pub fn GroupNotification::parse(@json.Json) -> Self?
+pub fn GroupNotification::type_string(Self) -> String
+
+pub(all) enum ImageSubType {
+  Normal
+  Sticker
+}
+pub fn ImageSubType::from_string(String) -> Self
+pub fn ImageSubType::to_string(Self) -> String
+
+pub(all) struct ImplInfo {
+  impl_name : String
+  impl_version : String
+  qq_protocol_version : String
+  qq_protocol_type : String
+  milky_version : String
+}
+
+pub(all) struct IncomingForwardedMessage {
+  sender_name : String
+  avatar_url : String
+  time : Int64
+  segments : Array[IncomingSegment]
+}
+
+pub(all) enum IncomingMessage {
+  FriendMsg(FriendMessage)
+  GroupMsg(GroupMessage)
+  TempMsg(TempMessage)
+}
+pub fn IncomingMessage::display_name(Self) -> String
+pub fn IncomingMessage::message_seq(Self) -> String
+pub fn IncomingMessage::parse(@json.Json) -> Self
+pub fn IncomingMessage::peer_id(Self) -> String
+pub fn IncomingMessage::scene(Self) -> MessageScene
+pub fn IncomingMessage::segments(Self) -> Array[IncomingSegment]
+pub fn IncomingMessage::sender_id(Self) -> String
+
+pub(all) enum IncomingSegment {
+  Text(String)
+  Mention(String)
+  MentionAll
+  Face(String)
+  Reply(Int64)
+  Image(String, String, Int64, Int64, String, ImageSubType)
+  Record(String, String, Int64)
+  Video(String, String, Int64, Int64, Int64)
+  File(String, String, Int64, String)
+  Forward(String)
+  MarketFace(String)
+  LightApp(String, String)
+  Xml(Int64, String)
+}
+pub fn IncomingSegment::from_json(@json.Json) -> Self
+pub fn IncomingSegment::to_json(Self) -> @json.Json
+
+pub(all) struct LoginInfo {
+  uin : String
+  nickname : String
+}
+
+pub(all) struct MessageHandler {
+  scene : String
+  handler : async (MilkyEvent) -> Unit
+}
+
+pub(all) enum MessageScene {
+  Friend
+  Group
+  Temp
+}
+pub fn MessageScene::from_string(String) -> Self
+pub fn MessageScene::to_string(Self) -> String
+
+pub struct MilkyBot {
+  client : MilkyClient
+  mut self_id : String
+  handlers : Map[String, Array[async (MilkyEvent) -> Unit]]
+  message_handlers : Array[MessageHandler]
+  mention_handlers : Array[async (MilkyEvent) -> Unit]
+  command_handlers : Array[CommandEntry]
+}
+pub fn MilkyBot::bot_id(Self) -> String
+pub fn MilkyBot::client(Self) -> MilkyClient
+pub async fn MilkyBot::dispatch(Self, MilkyEvent) -> Unit
+pub fn MilkyBot::is_mentioned(Self, MilkyEvent) -> Bool
+pub fn MilkyBot::message_text(MilkyEvent) -> String
+pub fn MilkyBot::new(String, access_token? : String, self_id? : String, timeout_ms? : Int32) -> Self
+pub fn MilkyBot::on(Self, EventType, async (MilkyEvent) -> Unit) -> Unit
+pub fn MilkyBot::on_command(Self, String, async (MilkyEvent, String) -> Unit, prefix? : String) -> Unit
+pub fn MilkyBot::on_mention(Self, async (MilkyEvent) -> Unit) -> Unit
+pub fn MilkyBot::on_message(Self, async (MilkyEvent) -> Unit, scene? : String) -> Unit
+pub async fn MilkyBot::reply(Self, MilkyEvent, String, at_sender? : Bool) -> Unit raise MilkyError
+pub async fn MilkyBot::run(Self) -> Unit raise MilkyError
+pub async fn MilkyBot::send(Self, MilkyEvent, Array[OutgoingSegment]) -> Unit raise MilkyError
+pub async fn MilkyBot::start(Self) -> Unit raise MilkyError
+pub async fn MilkyBot::startup(Self) -> Unit raise MilkyError
+
+pub struct MilkyClient {
+  base_url : String
+  access_token : String
+  timeout_ms : Int32
+}
+pub async fn MilkyClient::accept_friend_request(Self, String, is_filtered? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::accept_group_invitation(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::accept_group_request(Self, String, NotificationType, String, is_filtered? : Bool) -> Unit raise MilkyError
+pub fn MilkyClient::close(Self) -> Unit
+pub async fn MilkyClient::create_group_folder(Self, String, String) -> CreateFolderResult raise MilkyError
+pub async fn MilkyClient::delete_group_announcement(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::delete_group_file(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::delete_group_folder(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::events_sse(Self, async (@json.Json) -> Unit) -> Unit raise MilkyError
+pub async fn MilkyClient::events_ws(Self, async (@json.Json) -> Unit) -> Unit raise MilkyError
+pub async fn MilkyClient::get_cookies(Self, String) -> String raise MilkyError
+pub async fn MilkyClient::get_csrf_token(Self) -> String raise MilkyError
+pub async fn MilkyClient::get_forwarded_messages(Self, String) -> Array[IncomingForwardedMessage] raise MilkyError
+pub async fn MilkyClient::get_friend_info(Self, String, no_cache? : Bool) -> FriendEntity raise MilkyError
+pub async fn MilkyClient::get_friend_list(Self, no_cache? : Bool) -> Array[FriendEntity] raise MilkyError
+pub async fn MilkyClient::get_friend_requests(Self, limit? : Int64, is_filtered? : Bool) -> Array[FriendRequest] raise MilkyError
+pub async fn MilkyClient::get_group_announcements(Self, String) -> Array[GroupAnnouncementEntity] raise MilkyError
+pub async fn MilkyClient::get_group_essence_messages(Self, String, Int64, Int64) -> (Array[GroupEssenceMessage], Bool) raise MilkyError
+pub async fn MilkyClient::get_group_file_download_url(Self, String, String) -> FileDownloadUrl raise MilkyError
+pub async fn MilkyClient::get_group_files(Self, String, parent_folder_id? : String) -> (Array[GroupFileEntity], Array[GroupFolderEntity]) raise MilkyError
+pub async fn MilkyClient::get_group_info(Self, String, no_cache? : Bool) -> GroupEntity raise MilkyError
+pub async fn MilkyClient::get_group_list(Self, no_cache? : Bool) -> Array[GroupEntity] raise MilkyError
+pub async fn MilkyClient::get_group_member_info(Self, String, String, no_cache? : Bool) -> GroupMemberEntity raise MilkyError
+pub async fn MilkyClient::get_group_member_list(Self, String, no_cache? : Bool) -> Array[GroupMemberEntity] raise MilkyError
+pub async fn MilkyClient::get_group_notifications(Self, start_notification_seq? : String, is_filtered? : Bool, limit? : Int64) -> (Array[GroupNotification], String) raise MilkyError
+pub async fn MilkyClient::get_history_messages(Self, MessageScene, String, start_message_seq? : String, limit? : Int64) -> (Array[IncomingMessage], String) raise MilkyError
+pub async fn MilkyClient::get_impl_info(Self) -> ImplInfo raise MilkyError
+pub async fn MilkyClient::get_login_info(Self) -> LoginInfo raise MilkyError
+pub async fn MilkyClient::get_message(Self, MessageScene, String, String) -> IncomingMessage raise MilkyError
+pub async fn MilkyClient::get_private_file_download_url(Self, String, String, String) -> FileDownloadUrl raise MilkyError
+pub async fn MilkyClient::get_resource_temp_url(Self, String) -> ResourceTempUrl raise MilkyError
+pub async fn MilkyClient::get_user_profile(Self, String) -> UserProfile raise MilkyError
+pub async fn MilkyClient::kick_group_member(Self, String, String, reject_add_request? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::mark_message_as_read(Self, MessageScene, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::move_group_file(Self, String, String, parent_folder_id? : String, target_folder_id? : String) -> Unit raise MilkyError
+pub fn MilkyClient::new(String, access_token? : String, timeout_ms? : Int32) -> Self
+pub async fn MilkyClient::quit_group(Self, String) -> Unit raise MilkyError
+pub async fn MilkyClient::recall_group_message(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::recall_private_message(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::reject_friend_request(Self, String, is_filtered? : Bool, reason? : String) -> Unit raise MilkyError
+pub async fn MilkyClient::reject_group_invitation(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::reject_group_request(Self, String, NotificationType, String, is_filtered? : Bool, reason? : String) -> Unit raise MilkyError
+pub async fn MilkyClient::rename_group_file(Self, String, String, String, parent_folder_id? : String) -> Unit raise MilkyError
+pub async fn MilkyClient::rename_group_folder(Self, String, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::request(Self, String, @json.Json) -> @json.Json raise MilkyError
+pub async fn MilkyClient::send_friend_nudge(Self, String, is_self? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::send_group_announcement(Self, String, String, image_uri? : String) -> Unit raise MilkyError
+pub async fn MilkyClient::send_group_message(Self, String, Array[OutgoingSegment]) -> SendMessageResult raise MilkyError
+pub async fn MilkyClient::send_group_message_reaction(Self, String, String, String, is_add? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::send_group_nudge(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::send_private_message(Self, String, Array[OutgoingSegment]) -> SendMessageResult raise MilkyError
+pub async fn MilkyClient::send_profile_like(Self, String, count? : Int64) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_avatar(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_essence_message(Self, String, String, is_set? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_member_admin(Self, String, String, is_set? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_member_card(Self, String, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_member_mute(Self, String, String, duration? : Int64) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_member_special_title(Self, String, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_name(Self, String, String) -> Unit raise MilkyError
+pub async fn MilkyClient::set_group_whole_mute(Self, String, is_mute? : Bool) -> Unit raise MilkyError
+pub async fn MilkyClient::upload_group_file(Self, String, String, String, parent_folder_id? : String) -> UploadFileResult raise MilkyError
+pub async fn MilkyClient::upload_private_file(Self, String, String, String) -> UploadFileResult raise MilkyError
+
+pub(all) struct MilkyEvent {
+  event_type : EventType
+  data : @json.Json
+  time : Int64
+  self_id : String
+  raw : @json.Json
+}
+pub fn MilkyEvent::category(Self) -> EventCategory
+pub fn MilkyEvent::message(Self) -> IncomingMessage?
+pub fn MilkyEvent::parse(@json.Json) -> Self?
+
+pub(all) enum NotificationType {
+  JoinRequest
+  InvitedJoinRequest
+}
+pub fn NotificationType::to_string(Self) -> String
+
+pub(all) struct OutgoingForwardedMessage {
+  user_id : String
+  sender_name : String
+  segments : Array[OutgoingSegment]
+}
+
+pub(all) enum OutgoingSegment {
+  Text(String)
+  Mention(String)
+  MentionAll
+  Face(String)
+  Reply(Int64)
+  Image(String, String, ImageSubType)
+  Record(String)
+  Video(String, String)
+  Forward(Array[OutgoingForwardedMessage])
+}
+pub fn OutgoingSegment::to_json(Self) -> @json.Json
+
+pub(all) enum RequestState {
+  Pending
+  Accepted
+  Rejected
+  Ignored
+}
+pub fn RequestState::from_string(String) -> Self
+pub fn RequestState::to_string(Self) -> String
+
+pub(all) struct ResourceTempUrl {
+  url : String
+}
+
+pub(all) enum Role {
+  Owner
+  Admin
+  Member
+}
+pub fn Role::from_string(String) -> Self
+pub fn Role::to_string(Self) -> String
+
+pub(all) struct SendMessageResult {
+  message_seq : String
+  time : Int64
+}
+
+pub(all) enum Sex {
+  Male
+  Female
+  Unknown
+}
+pub fn Sex::from_string(String) -> Self
+pub fn Sex::to_string(Self) -> String
+
+pub(all) struct TempMessage {
+  message_scene : MessageScene
+  peer_id : String
+  message_seq : String
+  sender_id : String
+  time : Int64
+  segments : Array[IncomingSegment]
+  group : GroupEntity?
+}
+
+pub(all) struct UploadFileResult {
+  file_id : String
+}
+
+pub(all) struct UserProfile {
+  nickname : String
+  qid : String
+  age : Int64
+  sex : Sex
+  remark : String
+  bio : String
+  level : Int64
+  country : String
+  city : String
+  school : String
+}
+
+// Type aliases
+pub type CommandHandler = async (MilkyEvent, String) -> Unit
+
+pub type EventHandler = async (MilkyEvent) -> Unit
+
+pub type RawEventHandler = async (@json.Json) -> Unit
+
+// Traits
