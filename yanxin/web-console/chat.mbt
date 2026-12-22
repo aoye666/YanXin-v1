@@ -47,6 +47,8 @@ pub fn ChatOutcome::to_json(self : ChatOutcome) -> Json {
 /// 发送一条消息并跑一次 Agent 循环。
 ///
 /// - `peer_id` 为空时用 `web`（控制台内的会话按 peer 隔离）
+/// - `channel` 决定会话归属（`web` / `qq-official` / …）：
+///   渠道消息必须用**自己的 channel**，否则会和控制台对话混进同一个会话
 /// - 未配置 provider 时抛 `ChatError("no_provider")`，由上层返回 503
 pub async fn send_message(
   db : @storage.Db,
@@ -54,7 +56,12 @@ pub async fn send_message(
   agent_id : String,
   peer_id : String,
   content : String,
+  tools~ : Map[String, @agent-engine.RegisteredTool] = Map([]),
   mode_name~ : String = "companion",
+  channel~ : String = "web",
+  /// 显式指定上游 + 模型；空串时走 `models.default` 别名。
+  provider~ : String = "",
+  model~ : String = "",
 ) -> ChatOutcome raise ChatError {
   guard agent_id != "" else { raise chat_error("缺少 agent_id") }
   guard content != "" else { raise chat_error("消息不能为空") }
@@ -78,7 +85,7 @@ pub async fn send_message(
   let opened = @agent-engine.Session::open(
     db,
     agent.id(),
-    "web",
+    channel,
     peer,
     mode_name,
   ) catch {
@@ -86,19 +93,28 @@ pub async fn send_message(
   }
   let session = opened
   let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
-  let tools : Map[String, @agent-engine.RegisteredTool] = Map([])
-  let loop_config = @agent-engine.LoopConfig::new("default")
+  let loop_config = if provider != "" && model != "" {
+    @agent-engine.LoopConfig::new("default").with_provider(provider, model)
+  } else {
+    @agent-engine.LoopConfig::new("default")
+  }
+  // 真实 key 解析：env > vault > 全局 env。之前这里写死空串，
+  // 等于控制台对话永远不带 Authorization，配了上游也必然 401。
+  // key_lookup 是同步闭包而 vault 读取是 async，所以先把所有上游的
+  // key 解析进一张表，闭包只查表。
+  let keys : Map[String, String] = Map([])
+  for provider in config.providers {
+    let secret = lookup_api_key(data_dir, provider.key_ref) catch { _ => "" }
+    keys[provider.key_ref] = secret
+  }
+  let key_lookup = fn(reference : String) -> String {
+    match keys.get(reference) {
+      Some(value) => value
+      None => ""
+    }
+  }
   let replied = @agent-engine.run_once(
-    db,
-    config,
-    fn(_ref) { "" },
-    agent,
-    session,
-    mode,
-    gate,
-    tools,
-    content,
-    loop_config,
+    db, config, key_lookup, agent, session, mode, gate, tools, content, loop_config,
   ) catch {
     _ => raise chat_error("agent_loop_failed")
   }
@@ -117,4 +133,110 @@ pub async fn send_message(
 pub(all) enum SendResult {
   Sent(ChatOutcome)
   Failed(String)
+}
+
+///|
+/// 流式发送：与 send_message 相同的会话 / key 解析，但走 run_stream，
+/// 每收到一个内容增量调 `on_chunk`（同步回调，供 SSE 队列推送）。
+pub async fn stream_message(
+  db : @storage.Db,
+  data_dir : String,
+  agent_id : String,
+  peer_id : String,
+  content : String,
+  on_chunk : (String) -> Unit,
+  on_think : (String) -> Unit,
+  on_tool~ : (String) -> Unit = fn(_) {  },
+  tools~ : Map[String, @agent-engine.RegisteredTool] = Map([]),
+  mode_name~ : String = "companion",
+  session_id~ : String = "",
+  new_session~ : Bool = false,
+  provider~ : String = "",
+  model~ : String = "",
+  /// 用户在本轮显式授权危险工具（shell / 出网）：跳过审批门的风险拦截。
+  trust_tools~ : Bool = false,
+  /// 会话归属渠道（`web` / `qq-official` / …）。
+  channel~ : String = "web",
+) -> ChatOutcome raise ChatError {
+  guard agent_id != "" else { raise chat_error("缺少 agent_id") }
+  guard content != "" else { raise chat_error("消息不能为空") }
+  let loaded = load_gateway(data_dir) catch { _ => None }
+  let config = match loaded {
+    Some(value) => value
+    None => raise chat_error("no_provider")
+  }
+  let found = @agent-engine.Agent::find(db, agent_id) catch {
+    _ => raise chat_error("agent_lookup_failed")
+  }
+  let agent = match found {
+    Some(value) => value
+    None => raise chat_error("agent_not_found")
+  }
+  let companion = @agent-engine.builtin_mode("companion") catch {
+    _ => raise chat_error("mode_not_found")
+  }
+  let mode = @agent-engine.builtin_mode(mode_name) catch { _ => companion }
+  let peer = if peer_id == "" { "web" } else { peer_id }
+  let session = if session_id != "" {
+    let existing = @agent-engine.Session::find_by_id(db, session_id) catch {
+      _ => None
+    }
+    match existing {
+      Some(value) => value
+      None => raise chat_error("session_not_found")
+    }
+  } else if new_session {
+    @agent-engine.Session::create_new(db, agent.id(), channel, peer, mode_name) catch {
+      _ => raise chat_error("session_open_failed")
+    }
+  } else {
+    @agent-engine.Session::open(db, agent.id(), channel, peer, mode_name) catch {
+      _ => raise chat_error("session_open_failed")
+    }
+  }
+  let keys : Map[String, String] = Map([])
+  for provider in config.providers {
+    let secret = lookup_api_key(data_dir, provider.key_ref) catch { _ => "" }
+    keys[provider.key_ref] = secret
+  }
+  let key_lookup = fn(reference : String) -> String {
+    match keys.get(reference) {
+      Some(value) => value
+      None => ""
+    }
+  }
+  let loop_config = if provider != "" && model != "" {
+    @agent-engine.LoopConfig::new("default").with_provider(provider, model)
+  } else {
+    @agent-engine.LoopConfig::new("default")
+  }
+  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
+  let reply = @agent-engine.run_stream(
+    db,
+    config,
+    key_lookup,
+    agent,
+    session,
+    mode,
+    if trust_tools {
+      gate.trust_all()
+    } else {
+      gate
+    },
+    tools,
+    content,
+    on_chunk,
+    loop_config,
+    on_think~,
+    on_tool~,
+  ) catch {
+    _ => raise chat_error("agent_loop_failed")
+  }
+  {
+    session_id: session.id(),
+    content: reply.content(),
+    input_tokens: reply.input_tokens(),
+    output_tokens: reply.output_tokens(),
+    tool_calls: reply.tool_calls(),
+  }
 }

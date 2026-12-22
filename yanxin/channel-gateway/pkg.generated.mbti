@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const QQ_OFFICIAL_INTENTS : Int32 = 33554432
+
 pub fn channel_error(String) -> ChannelError
 
 pub fn channel_migration() -> @storage.Migration
@@ -27,9 +29,31 @@ pub fn onebot11_encode_segments(Array[MessageSegment]) -> Array[@json.Json]
 
 pub fn onebot11_parse_event(String, String) -> MessageEvent?
 
+pub fn qqofficial_api_base(String) -> String
+
+pub fn qqofficial_dispatch_kind(String) -> String
+
 pub fn qqofficial_encode_action(BotAction) -> @json.Json raise ChannelError
 
+pub fn qqofficial_frame_op(String) -> Int32
+
+pub fn qqofficial_frame_seq(String) -> Int32?
+
+pub fn qqofficial_gateway_url(String) -> String
+
+pub fn qqofficial_heartbeat_payload(Int32?) -> String
+
+pub fn qqofficial_identify_payload(String, Int32) -> String
+
 pub fn qqofficial_parse_event(String, String) -> MessageEvent?
+
+pub fn qqofficial_parse_hello(String) -> Int32?
+
+pub fn qqofficial_ready_session(String) -> String
+
+pub fn qqofficial_reply_body(String, String, Int32) -> String
+
+pub fn qqofficial_token_url() -> String
 
 // Errors
 pub(all) suberror ChannelError {
@@ -174,7 +198,11 @@ pub struct MessageEvent {
   raw : @json.Json
 }
 pub fn MessageEvent::from_json(@json.Json) -> Self raise ChannelError
+pub fn MessageEvent::id(Self) -> String
 pub fn MessageEvent::new(String, String, String, MessageScene, Sender, Array[MessageSegment], timestamp_ms? : Double, group_id? : String?, raw? : @json.Json) -> Self
+pub fn MessageEvent::scene(Self) -> MessageScene
+pub fn MessageEvent::segments(Self) -> Array[MessageSegment]
+pub fn MessageEvent::sender(Self) -> Sender
 pub fn MessageEvent::text(Self) -> String
 pub fn MessageEvent::to_json(Self) -> @json.Json
 

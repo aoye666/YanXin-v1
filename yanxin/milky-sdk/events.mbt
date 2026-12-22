@@ -52,9 +52,10 @@ pub async fn MilkyClient::events_sse(
   let url = self.base_url + "/event"
   let headers : Map[@http.CaseInsensitiveString, String] = Map([])
   if self.access_token != "" {
-    headers[@http.CaseInsensitiveString("authorization")] = "Bearer " + self.access_token
+    headers[@http.CaseInsensitiveString("authorization")] = "Bearer " +
+      self.access_token
   }
-  let (response, reader) = @http.get_stream(url, headers=headers) catch {
+  let (response, reader) = @http.get_stream(url, headers~) catch {
     error => raise http_error(0, "SSE 连接失败：\{error}")
   }
   if response.code != 200 {
@@ -71,7 +72,9 @@ pub async fn MilkyClient::events_sse(
           if data != "" {
             let payload = @json.parse(data) catch { _ => Json::null() }
             if payload is Object(_) {
-              on_event(payload) catch { _ => () }
+              on_event(payload) catch {
+                _ => ()
+              }
             }
             data = ""
           }
@@ -103,7 +106,9 @@ pub async fn MilkyClient::events_ws(
     }
     let payload = @json.parse(text) catch { _ => continue }
     if payload is Object(_) {
-      on_event(payload) catch { _ => () }
+      on_event(payload) catch {
+        _ => ()
+      }
     }
   }
 }

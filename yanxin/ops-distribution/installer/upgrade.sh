@@ -24,7 +24,18 @@ if [ "$(id -u)" != "0" ]; then
   exit 1
 fi
 
-VERSION=$(tar -xOzf "$PACKAGE" VERSION 2>/dev/null || echo "unknown")
+# tar 内 VERSION 的真实路径是 <包名>/VERSION（包名形如 yanxin-0.1.0），
+# 直接从 tar 根取 VERSION 永远取不到。先取顶层目录名作前缀，再取 <prefix>/VERSION。
+PKG_TOP=$(tar -tzf "$PACKAGE" 2>/dev/null | head -n 1 | cut -d/ -f1)
+if [ -z "$PKG_TOP" ]; then
+  echo "错误：无法读取包内顶层目录（$PACKAGE 可能不是有效 tar.gz）" >&2
+  exit 1
+fi
+VERSION=$(tar -xOzf "$PACKAGE" "$PKG_TOP/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+if [ -z "$VERSION" ]; then
+  echo "错误：包里缺少 $PKG_TOP/VERSION，拒绝升级（不再 fallback 成 unknown）" >&2
+  exit 1
+fi
 TARGET="$PREFIX/$VERSION"
 BACKUP_DIR="$DATA_DIR/backups"
 mkdir -p "$BACKUP_DIR"
@@ -41,7 +52,15 @@ systemctl stop "$SERVICE_NAME"
 
 echo "3/6 解压新版本到 $TARGET..."
 mkdir -p "$TARGET"
-tar -xzf "$PACKAGE" -C "$TARGET"
+# 包内是一层 yanxin-<ver>/ 目录，必须 strip 掉，否则二进制落在
+# $TARGET/yanxin-<ver>/bin/yanxin，而 $PREFIX/current/bin/yanxin 不存在 → 升级必回滚。
+tar -xzf "$PACKAGE" -C "$TARGET" --strip-components=1
+[ -x "$TARGET/bin/yanxin" ] || {
+  echo "错误：解包后缺少 $TARGET/bin/yanxin，回滚..." >&2
+  ln -sfn "$PREVIOUS" "$PREFIX/current"
+  systemctl start "$SERVICE_NAME" || true
+  exit 1
+}
 ln -sfn "$TARGET" "$PREFIX/current"
 
 echo "4/6 启动服务..."

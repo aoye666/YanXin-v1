@@ -10,7 +10,10 @@ test "models：好友消息解析 + message2text" {
   assert_eq(IncomingMessage::scene(message).to_string(), "friend")
   assert_eq(IncomingMessage::sender_id(message), "2000000001")
   assert_eq(IncomingMessage::segments(message).length(), 4)
-  assert_eq(message2text(IncomingMessage::segments(message)), "在吗[image][at:3000000001][reply:23330]")
+  assert_eq(
+    message2text(IncomingMessage::segments(message)),
+    "在吗[image][at:3000000001][reply:23330]",
+  )
 }
 
 ///|
@@ -21,7 +24,10 @@ test "models：群消息解析（group/member）" {
   let message = event.message().unwrap()
   assert_eq(IncomingMessage::scene(message).to_string(), "group")
   assert_eq(IncomingMessage::peer_id(message), "3000000003")
-  assert_eq(message2text(IncomingMessage::segments(message)), "[face:178][file:a.txt]")
+  assert_eq(
+    message2text(IncomingMessage::segments(message)),
+    "[face:178][file:a.txt]",
+  )
 }
 
 ///|
@@ -85,7 +91,9 @@ async test "client：get_login_info 真实 HTTP 往返" {
     let port = start_fake_milky(
       group,
       200,
-      #|{"status":"ok","retcode":0,"data":{"uin":3000000001,"nickname":"小研"}}
+      (
+        #|{"status":"ok","retcode":0,"data":{"uin":3000000001,"nickname":"小研"}}
+      ),
     )
     @async.sleep(80)
     let client = MilkyClient::new("http://127.0.0.1:\{port}")
@@ -103,7 +111,9 @@ async test "client：API 失败时抛 MilkyApiError" {
     let port = start_fake_milky(
       group,
       200,
-      #|{"status":"failed","retcode":-403,"message":"未处于登录状态"}
+      (
+        #|{"status":"failed","retcode":-403,"message":"未处于登录状态"}
+      ),
     )
     @async.sleep(80)
     let client = MilkyClient::new("http://127.0.0.1:\{port}")
@@ -111,7 +121,7 @@ async test "client：API 失败时抛 MilkyApiError" {
     let _info = client.get_login_info() catch {
       _ => {
         caught = true
-        { uin: "", nickname: "" }
+        { uin: "", nickname: "", }
       }
     }
     assert_true(caught)
@@ -185,23 +195,33 @@ test "models：5 类群通知按 type 分派" {
   let cases : Array[(String, String)] = [
     (
       "join_request",
-      #|{"type":"join_request","group_id":"1","notification_seq":"11","is_filtered":false,"initiator_id":"2","state":"pending","comment":"hi"}
+      (
+        #|{"type":"join_request","group_id":"1","notification_seq":"11","is_filtered":false,"initiator_id":"2","state":"pending","comment":"hi"}
+      ),
     ),
     (
       "admin_change",
-      #|{"type":"admin_change","group_id":"1","notification_seq":"12","target_user_id":"3","is_set":true,"operator_id":"4"}
+      (
+        #|{"type":"admin_change","group_id":"1","notification_seq":"12","target_user_id":"3","is_set":true,"operator_id":"4"}
+      ),
     ),
     (
       "kick",
-      #|{"type":"kick","group_id":"1","notification_seq":"13","target_user_id":"5","operator_id":"4"}
+      (
+        #|{"type":"kick","group_id":"1","notification_seq":"13","target_user_id":"5","operator_id":"4"}
+      ),
     ),
     (
       "quit",
-      #|{"type":"quit","group_id":"1","notification_seq":"14","target_user_id":"6"}
+      (
+        #|{"type":"quit","group_id":"1","notification_seq":"14","target_user_id":"6"}
+      ),
     ),
     (
       "invited_join_request",
-      #|{"type":"invited_join_request","group_id":"1","notification_seq":"15","initiator_id":"7","target_user_id":"8","state":"accepted"}
+      (
+        #|{"type":"invited_join_request","group_id":"1","notification_seq":"15","initiator_id":"7","target_user_id":"8","state":"accepted"}
+      ),
     ),
   ]
   for entry in cases {
@@ -209,7 +229,9 @@ test "models：5 类群通知按 type 分派" {
     assert_eq(notification.type_string(), entry.0)
     assert_eq(notification.group_id(), "1")
   }
-  assert_true(parse_group_notification(@json.parse("{\"type\":\"nope\"}")) is None)
+  assert_true(
+    parse_group_notification(@json.parse("{\"type\":\"nope\"}")) is None,
+  )
 }
 
 ///|
@@ -240,7 +262,9 @@ test "models：未知段回落为 [type]" {
 ///|
 test "models：事件归类" {
   let make = fn(kind : String) {
-    MilkyEvent::parse(json_parse("{\"event_type\":\"" + kind + "\",\"data\":{}}")).unwrap()
+    MilkyEvent::parse(
+      json_parse("{\"event_type\":\"" + kind + "\",\"data\":{}}"),
+    ).unwrap()
   }
   assert_eq(make("message_receive").category().to_string(), "message")
   assert_eq(make("friend_request").category().to_string(), "request")
@@ -253,7 +277,10 @@ test "models：事件归类" {
 async test "bot：on_message 按 scene 过滤" {
   let hits : Array[String] = []
   let bot = MilkyBot::new("http://127.0.0.1:1", self_id="3000000001")
-  bot.on_message(async fn(event) { hits.push(event.event_type.to_string()) }, scene="group")
+  bot.on_message(
+    async fn(event) { hits.push(event.event_type.to_string()) },
+    scene="group",
+  )
   let friend =
     #|{"event_type":"message_receive","data":{"message_scene":"friend","peer_id":"2000000001","message_seq":"1","sender_id":"2000000001","time":1,"segments":[{"type":"text","data":{"text":"a"}}],"friend":{"user_id":"2000000001","nickname":"aoye"}}}
   let group =
@@ -280,9 +307,15 @@ async fn capture_once(
     captured.push(request.path.to_string() + "|" + body)
     let headers : Map[@http.CaseInsensitiveString, String] = Map([])
     headers[@http.CaseInsensitiveString("content-type")] = "application/json"
-    sc.send_response(200, "OK", extra_headers=headers) catch { _ => return }
-    sc.write(@utf8.encode(reply_body)) catch { _ => () }
-    sc.end_response() catch { _ => () }
+    sc.send_response(200, "OK", extra_headers=headers) catch {
+      _ => return
+    }
+    sc.write(@utf8.encode(reply_body)) catch {
+      _ => ()
+    }
+    sc.end_response() catch {
+      _ => ()
+    }
     sc.close()
     server.close()
   })
@@ -294,8 +327,7 @@ async test "client：send_private_message 的路径与请求体" {
   @async.with_task_group(group => {
     let captured : Array[String] = []
     let port = capture_once(
-      group,
-      "{\"status\":\"ok\",\"retcode\":0,\"data\":{\"message_seq\":99,\"time\":1}}",
+      group, "{\"status\":\"ok\",\"retcode\":0,\"data\":{\"message_seq\":99,\"time\":1}}",
       captured,
     )
     @async.sleep(80)
@@ -320,13 +352,14 @@ async test "client：send_group_message 的路径与请求体" {
   @async.with_task_group(group => {
     let captured : Array[String] = []
     let port = capture_once(
-      group,
-      "{\"status\":\"ok\",\"retcode\":0,\"data\":{\"message_seq\":7,\"time\":2}}",
+      group, "{\"status\":\"ok\",\"retcode\":0,\"data\":{\"message_seq\":7,\"time\":2}}",
       captured,
     )
     @async.sleep(80)
     let client = MilkyClient::new("http://127.0.0.1:\{port}")
-    let result = client.send_group_message("3000000003", [OutgoingSegment::Text("group hi")]) catch {
+    let result = client.send_group_message("3000000003", [
+      OutgoingSegment::Text("group hi"),
+    ]) catch {
       _ => fail("send_group_message 失败")
     }
     assert_eq(result.message_seq, "7")

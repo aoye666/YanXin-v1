@@ -1,0 +1,15 @@
+# 统一行尾：仓库内一律 LF，防止 Windows 编辑器把 VERSION / *.sh 写成 CRLF。
+#
+# 背景：VERSION 一旦带 CRLF，build-release.sh 的 tar 顶层目录会变成
+# "yanxin-0.1.0\r"，而 verify-release.sh 因为两边都带 \r 反而"自洽通过"，
+# 缺陷会一直藏到 install/upgrade 阶段才炸。
+* text=auto eol=lf
+*.sh text eol=lf
+VERSION text eol=lf
+
+# 二进制产物不要做行尾转换
+*.exe binary
+*.tar.gz binary
+*.png binary
+*.jpg binary
+*.ico binary

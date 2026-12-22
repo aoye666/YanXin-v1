@@ -6,7 +6,10 @@ async test "api：登录 → 认证 → CSRF → 写 Agent → 读回" {
   ) catch {
     _ => fail("建 agents 表失败")
   }
-  let app = @web-console.ConsoleApp::new(db)
+  let dir = @fs.tmpdir(prefix="yanxin-api-agents-") catch {
+    _ => fail("建临时目录失败")
+  }
+  let app = @web-console.ConsoleApp::new(db, data_dir=dir)
   app.auth.set_admin("admin", "pw") catch {
     _ => fail("设置管理员失败")
   }
@@ -93,6 +96,9 @@ async test "api：登录 → 认证 → CSRF → 写 Agent → 读回" {
     _ => fail("读 Agent 失败")
   }
   assert_true(list.body.stringify().contains("a1"))
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
   // 登出后会话失效
   let logout = @web-console.handle_api(
     app,

@@ -12,7 +12,7 @@
 /// Milky API / HTTP 错误（对齐 Python SDK 的 MilkyError / MilkyHttpError）。
 pub(all) suberror MilkyError {
   MilkyApiError(retcode~ : Int64, message~ : String)
-  MilkyHttpError(status~ : Int, message~ : String)
+  MilkyHttpError(status~ : Int32, message~ : String)
 }
 
 ///|
@@ -21,7 +21,7 @@ fn api_error(retcode : Int64, message : String) -> MilkyError {
 }
 
 ///|
-fn http_error(status : Int, message : String) -> MilkyError {
+fn http_error(status : Int32, message : String) -> MilkyError {
   MilkyHttpError(status~, message~)
 }
 
@@ -66,20 +66,16 @@ fn jbool(value : Bool) -> Json {
 pub struct MilkyClient {
   base_url : String
   access_token : String
-  timeout_ms : Int
+  timeout_ms : Int32
 }
 
 ///|
 pub fn MilkyClient::new(
   base_url : String,
   access_token~ : String = "",
-  timeout_ms~ : Int = 30_000,
+  timeout_ms~ : Int32 = 30_000,
 ) -> MilkyClient {
-  {
-    base_url: strip_trailing_slash(base_url),
-    access_token,
-    timeout_ms,
-  }
+  { base_url: strip_trailing_slash(base_url), access_token, timeout_ms, }
 }
 
 ///|
@@ -103,11 +99,14 @@ pub fn MilkyClient::close(self : MilkyClient) -> Unit {
 }
 
 ///|
-fn MilkyClient::headers(self : MilkyClient) -> Map[@http.CaseInsensitiveString, String] {
+fn MilkyClient::headers(
+  self : MilkyClient,
+) -> Map[@http.CaseInsensitiveString, String] {
   let headers : Map[@http.CaseInsensitiveString, String] = Map([])
   headers[@http.CaseInsensitiveString("content-type")] = "application/json"
   if self.access_token != "" {
-    headers[@http.CaseInsensitiveString("authorization")] = "Bearer " + self.access_token
+    headers[@http.CaseInsensitiveString("authorization")] = "Bearer " +
+      self.access_token
   }
   headers
 }
@@ -121,11 +120,9 @@ pub async fn MilkyClient::request(
 ) -> Json raise MilkyError {
   let url = self.base_url + "/api/" + action
   let body = params.stringify()
-  let outcome = try {
-    @async.with_timeout_opt(self.timeout_ms, () => {
-      @http.post(url, body, headers=self.headers())
-    })
-  } catch {
+  let outcome = @async.with_timeout_opt(self.timeout_ms, () => {
+    @http.post(url, body, headers=self.headers())
+  }) catch {
     error => raise http_error(0, "连接失败：\{error}")
   }
   let (response, data) = match outcome {
@@ -134,7 +131,9 @@ pub async fn MilkyClient::request(
   }
   let status = response.code
   if status == 401 {
-    raise http_error(401, "鉴权失败，未携带或提供了错误的 access_token")
+    raise http_error(
+      401, "鉴权失败，未携带或提供了错误的 access_token",
+    )
   }
   if status == 404 {
     raise http_error(404, "请求的 API 不存在：\{action}")
@@ -159,13 +158,17 @@ pub async fn MilkyClient::request(
 // ── 系统 API ───────────────────────────────────────────────────────────
 
 ///|
-pub async fn MilkyClient::get_login_info(self : MilkyClient) -> LoginInfo raise MilkyError {
+pub async fn MilkyClient::get_login_info(
+  self : MilkyClient,
+) -> LoginInfo raise MilkyError {
   let data = self.request("get_login_info", Json::object({}))
-  { uin: json_str(data, "uin"), nickname: json_str(data, "nickname") }
+  { uin: json_str(data, "uin"), nickname: json_str(data, "nickname"), }
 }
 
 ///|
-pub async fn MilkyClient::get_impl_info(self : MilkyClient) -> ImplInfo raise MilkyError {
+pub async fn MilkyClient::get_impl_info(
+  self : MilkyClient,
+) -> ImplInfo raise MilkyError {
   let data = self.request("get_impl_info", Json::object({}))
   {
     impl_name: json_str(data, "impl_name"),
@@ -181,7 +184,10 @@ pub async fn MilkyClient::get_user_profile(
   self : MilkyClient,
   user_id : String,
 ) -> UserProfile raise MilkyError {
-  let data = self.request("get_user_profile", mk_obj([("user_id", jid(user_id))]))
+  let data = self.request(
+    "get_user_profile",
+    mk_obj([("user_id", jid(user_id))]),
+  )
   {
     nickname: json_str(data, "nickname"),
     qid: json_str(data, "qid"),
@@ -201,7 +207,10 @@ pub async fn MilkyClient::get_friend_list(
   self : MilkyClient,
   no_cache~ : Bool = false,
 ) -> Array[FriendEntity] raise MilkyError {
-  let data = self.request("get_friend_list", mk_obj([("no_cache", jbool(no_cache))]))
+  let data = self.request(
+    "get_friend_list",
+    mk_obj([("no_cache", jbool(no_cache))]),
+  )
   let out : Array[FriendEntity] = []
   for item in json_array(data, "friends") {
     out.push(FriendEntity::from_json(item))
@@ -227,7 +236,10 @@ pub async fn MilkyClient::get_group_list(
   self : MilkyClient,
   no_cache~ : Bool = false,
 ) -> Array[GroupEntity] raise MilkyError {
-  let data = self.request("get_group_list", mk_obj([("no_cache", jbool(no_cache))]))
+  let data = self.request(
+    "get_group_list",
+    mk_obj([("no_cache", jbool(no_cache))]),
+  )
   let out : Array[GroupEntity] = []
   for item in json_array(data, "groups") {
     out.push(GroupEntity::from_json(item))
@@ -293,7 +305,9 @@ pub async fn MilkyClient::get_cookies(
 }
 
 ///|
-pub async fn MilkyClient::get_csrf_token(self : MilkyClient) -> String raise MilkyError {
+pub async fn MilkyClient::get_csrf_token(
+  self : MilkyClient,
+) -> String raise MilkyError {
   let data = self.request("get_csrf_token", Json::object({}))
   json_str(data, "csrf_token")
 }
@@ -313,7 +327,7 @@ pub async fn MilkyClient::send_private_message(
       ("message", outgoing_segments_to_json(message)),
     ]),
   )
-  { message_seq: json_str(data, "message_seq"), time: json_int(data, "time") }
+  { message_seq: json_str(data, "message_seq"), time: json_int(data, "time"), }
 }
 
 ///|
@@ -329,7 +343,7 @@ pub async fn MilkyClient::send_group_message(
       ("message", outgoing_segments_to_json(message)),
     ]),
   )
-  { message_seq: json_str(data, "message_seq"), time: json_int(data, "time") }
+  { message_seq: json_str(data, "message_seq"), time: json_int(data, "time"), }
 }
 
 ///|
@@ -407,7 +421,7 @@ pub async fn MilkyClient::get_resource_temp_url(
     "get_resource_temp_url",
     mk_obj([("resource_id", jstr(resource_id))]),
   )
-  { url: json_str(data, "url") }
+  { url: json_str(data, "url"), }
 }
 
 ///|
@@ -415,7 +429,10 @@ pub async fn MilkyClient::get_forwarded_messages(
   self : MilkyClient,
   forward_id : String,
 ) -> Array[IncomingForwardedMessage] raise MilkyError {
-  let data = self.request("get_forwarded_messages", mk_obj([("forward_id", jstr(forward_id))]))
+  let data = self.request(
+    "get_forwarded_messages",
+    mk_obj([("forward_id", jstr(forward_id))]),
+  )
   let out : Array[IncomingForwardedMessage] = []
   for item in json_array(data, "messages") {
     out.push({
@@ -496,7 +513,10 @@ pub async fn MilkyClient::accept_friend_request(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "accept_friend_request",
-    mk_obj([("initiator_uid", jstr(initiator_uid)), ("is_filtered", jbool(is_filtered))]),
+    mk_obj([
+      ("initiator_uid", jstr(initiator_uid)),
+      ("is_filtered", jbool(is_filtered)),
+    ]),
   )
 }
 
@@ -527,7 +547,10 @@ pub async fn MilkyClient::set_group_name(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "set_group_name",
-    mk_obj([("group_id", jid(group_id)), ("new_group_name", jstr(new_group_name))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("new_group_name", jstr(new_group_name)),
+    ]),
   )
 }
 
@@ -552,7 +575,11 @@ pub async fn MilkyClient::set_group_member_card(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "set_group_member_card",
-    mk_obj([("group_id", jid(group_id)), ("user_id", jid(user_id)), ("card", jstr(card))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("user_id", jid(user_id)),
+      ("card", jstr(card)),
+    ]),
   )
 }
 
@@ -641,7 +668,10 @@ pub async fn MilkyClient::get_group_announcements(
   self : MilkyClient,
   group_id : String,
 ) -> Array[GroupAnnouncementEntity] raise MilkyError {
-  let data = self.request("get_group_announcements", mk_obj([("group_id", jid(group_id))]))
+  let data = self.request(
+    "get_group_announcements",
+    mk_obj([("group_id", jid(group_id))]),
+  )
   let out : Array[GroupAnnouncementEntity] = []
   for item in json_array(data, "announcements") {
     out.push(GroupAnnouncementEntity::from_json(item))
@@ -674,7 +704,10 @@ pub async fn MilkyClient::delete_group_announcement(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "delete_group_announcement",
-    mk_obj([("group_id", jid(group_id)), ("announcement_id", jstr(announcement_id))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("announcement_id", jstr(announcement_id)),
+    ]),
   )
 }
 
@@ -839,7 +872,10 @@ pub async fn MilkyClient::accept_group_invitation(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "accept_group_invitation",
-    mk_obj([("group_id", jid(group_id)), ("invitation_seq", jid(invitation_seq))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("invitation_seq", jid(invitation_seq)),
+    ]),
   )
 }
 
@@ -851,7 +887,10 @@ pub async fn MilkyClient::reject_group_invitation(
 ) -> Unit raise MilkyError {
   let _ = self.request(
     "reject_group_invitation",
-    mk_obj([("group_id", jid(group_id)), ("invitation_seq", jid(invitation_seq))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("invitation_seq", jid(invitation_seq)),
+    ]),
   )
 }
 
@@ -872,7 +911,7 @@ pub async fn MilkyClient::upload_private_file(
       ("file_name", jstr(file_name)),
     ]),
   )
-  { file_id: json_str(data, "file_id") }
+  { file_id: json_str(data, "file_id"), }
 }
 
 ///|
@@ -892,7 +931,7 @@ pub async fn MilkyClient::upload_group_file(
       ("parent_folder_id", jstr(parent_folder_id)),
     ]),
   )
-  { file_id: json_str(data, "file_id") }
+  { file_id: json_str(data, "file_id"), }
 }
 
 ///|
@@ -910,7 +949,7 @@ pub async fn MilkyClient::get_private_file_download_url(
       ("file_hash", jstr(file_hash)),
     ]),
   )
-  { download_url: json_str(data, "download_url") }
+  { download_url: json_str(data, "download_url"), }
 }
 
 ///|
@@ -923,7 +962,7 @@ pub async fn MilkyClient::get_group_file_download_url(
     "get_group_file_download_url",
     mk_obj([("group_id", jid(group_id)), ("file_id", jstr(file_id))]),
   )
-  { download_url: json_str(data, "download_url") }
+  { download_url: json_str(data, "download_url"), }
 }
 
 ///|
@@ -934,7 +973,10 @@ pub async fn MilkyClient::get_group_files(
 ) -> (Array[GroupFileEntity], Array[GroupFolderEntity]) raise MilkyError {
   let data = self.request(
     "get_group_files",
-    mk_obj([("group_id", jid(group_id)), ("parent_folder_id", jstr(parent_folder_id))]),
+    mk_obj([
+      ("group_id", jid(group_id)),
+      ("parent_folder_id", jstr(parent_folder_id)),
+    ]),
   )
   let files : Array[GroupFileEntity] = []
   for item in json_array(data, "files") {
@@ -1007,7 +1049,7 @@ pub async fn MilkyClient::create_group_folder(
     "create_group_folder",
     mk_obj([("group_id", jid(group_id)), ("folder_name", jstr(folder_name))]),
   )
-  { folder_id: json_str(data, "folder_id") }
+  { folder_id: json_str(data, "folder_id"), }
 }
 
 ///|

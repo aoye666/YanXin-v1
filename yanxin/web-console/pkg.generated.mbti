@@ -2,20 +2,40 @@
 package "aoye/yanxin/web-console"
 
 import {
+  "aoye/yanxin/agent-engine",
+  "aoye/yanxin/channel-gateway",
   "aoye/yanxin/foundation/process",
+  "aoye/yanxin/foundation/secrets",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
+  "moonbitlang/async",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn agent_workspace(String) -> String
+
 pub fn app_js() -> String
+
+pub async fn append_log(String, String, String, String) -> Unit
+
+pub async fn browse_files(ConsoleApp, String) -> ActionOutcome
+
+pub async fn build_agent_tools(ConsoleApp, @async.TaskGroup[Unit]) -> ToolBundle
+
+pub async fn build_builtin_tools(ConsoleApp, Array[String]) -> Map[String, @agent-engine.RegisteredTool]
 
 pub fn build_session_cookie(String, max_age_seconds? : Int32) -> String
 
+pub fn cancel_task(ConsoleApp, @json.Json) -> ActionOutcome
+
+pub fn channel_name(String) -> String
+
 pub fn clear_session_cookie() -> String
+
+pub fn config_api_result(ConfigResult) -> ApiResult
 
 pub fn config_nav() -> Array[NavItem]
 
@@ -23,21 +43,77 @@ pub fn console_error(String) -> ConsoleError
 
 pub fn console_migration() -> @storage.Migration
 
+pub async fn create_agent(ConsoleApp, String, String) -> ConfigResult
+
+pub async fn create_task(ConsoleApp, @json.Json) -> ActionOutcome
+
+pub fn csrf_for_session(String) -> String
+
+pub fn default_world() -> @json.Json
+
+pub async fn delete_a2a_agent(String, String) -> ConfigResult
+
+pub async fn delete_agent(ConsoleApp, String) -> ConfigResult
+
+pub async fn delete_api_key(String, String) -> Unit
+
+pub async fn delete_mcp_server(String, String) -> ConfigResult
+
+pub async fn delete_path(String, String) -> Unit raise ConsoleError
+
+pub async fn delete_provider(String, String) -> ConfigResult
+
+pub async fn discover_models(String, String, String, String, String) -> ConfigResult
+
+pub async fn ensure_a2a_token(String) -> String
+
+pub fn escape_sql(String) -> String
+
+pub async fn files_action(ConsoleApp, String, String, @json.Json) -> ActionOutcome
+
 pub fn format_sse(String, @json.Json) -> String
+
+pub async fn handle_a2a_rpc(ConsoleApp, String, String) -> @json.Json
 
 pub async fn handle_api(ConsoleApp, String, String, @json.Json, cookie? : String, csrf? : String, ip? : String) -> ApiResult raise ConsoleError
 
 pub async fn handle_http_request(ConsoleApp, String, String, Map[@http.CaseInsensitiveString, String], String) -> HttpResult raise ConsoleError
 
+pub async fn has_api_key(String, String) -> Bool
+
 pub fn hash_password(String, String) -> String
+
+pub async fn install_official_plugins(String) -> Int32
+
+pub fn is_wizard_completed(@storage.Db) -> Bool
 
 pub fn json_error(String) -> @json.Json
 
 pub fn json_ok(@json.Json) -> @json.Json
 
+pub fn key_env_name(String) -> String
+
+pub async fn list_a2a_agents(String) -> Array[@json.Json]
+
+pub async fn list_aliases(String) -> @json.Json
+
 pub async fn list_files(String, String) -> Array[@json.Json] raise ConsoleError
 
+pub async fn list_installed_plugins(String) -> Array[@json.Json]
+
+pub async fn list_mcp_servers(String) -> Array[@json.Json]
+
+pub async fn list_model_options(String) -> Array[@json.Json]
+
+pub async fn list_providers(String) -> Array[ProviderView]
+
 pub async fn load_gateway(String) -> @llm-gateway.GatewayConfig?
+
+pub fn local_agent_card(ConsoleApp, String) -> @json.Json
+
+pub async fn lookup_api_key(String, String) -> String
+
+pub async fn make_dir(String, String) -> Unit raise ConsoleError
 
 pub fn make_salt(String) -> String
 
@@ -45,27 +121,87 @@ pub fn make_token(String) -> String
 
 pub fn match_route(String, String) -> String?
 
+pub async fn open_vault(String) -> @secrets.Vault?
+
 pub fn parse_cookie(String, String) -> String?
+
+pub async fn providers_action(ConsoleApp, String, @json.Json) -> ActionOutcome
+
+pub async fn qq_is_owner(ConsoleApp, String, String) -> Bool
+
+pub async fn read_a2a_token(String) -> String
 
 pub async fn read_file(String, String) -> String raise ConsoleError
 
+pub async fn read_persona(ConsoleApp, String, String) -> ConfigResult
+
+pub fn read_pref(@storage.Db, String) -> String?
+
+pub async fn read_qq_credentials(String, String, String) -> QqCredentials?
+
+pub async fn rename_agent(ConsoleApp, String, String) -> ConfigResult
+
 pub fn render_login() -> String
 
-pub fn render_shell() -> String
+pub fn render_shell(csrf? : String, workspace? : String) -> String
+
+pub fn render_wizard(csrf? : String) -> String
+
+pub fn require_csrf(String, String) -> Bool
 
 pub async fn resolve_workspace_path(String, String) -> String raise ConsoleError
 
 pub fn routes() -> Array[Route]
 
+pub async fn run_channels(ConsoleApp) -> Unit
+
+pub async fn run_qq_official_account(ConsoleApp, @channel-gateway.ChannelAccount) -> Unit
+
+pub async fn save_a2a_agent(String, String, String, Bool) -> ConfigResult
+
+pub async fn save_mcp_server(String, String, String, String, String, String, String, String, Bool) -> ConfigResult
+
+pub async fn save_provider(String, String, String, String, String, api_key? : String, protocol? : String) -> ConfigResult
+
 pub fn security_headers() -> Map[String, String]
 
-pub async fn send_message(@storage.Db, String, String, String, String, mode_name? : String) -> ChatOutcome raise ChatError
+pub async fn send_message(@storage.Db, String, String, String, String, tools? : Map[String, @agent-engine.RegisteredTool], mode_name? : String, channel? : String, provider? : String, model? : String) -> ChatOutcome raise ChatError
 
 pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
 
 pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
 
+pub async fn store_api_key(String, String, String) -> Bool
+
+pub async fn stream_message(@storage.Db, String, String, String, String, (String) -> Unit, (String) -> Unit, on_tool? : (String) -> Unit, tools? : Map[String, @agent-engine.RegisteredTool], mode_name? : String, session_id? : String, new_session? : Bool, provider? : String, model? : String, trust_tools? : Bool, channel? : String) -> ChatOutcome raise ChatError
+
+pub async fn tail_logs(String, Int32) -> Array[@json.Json]
+
+pub async fn test_a2a_agent(String, String) -> ConfigResult
+
+pub async fn test_mcp_server(String, String) -> ConfigResult
+
+pub fn url_decode(String) -> String
+
+pub fn vault_path(String) -> String
+
+pub fn wizard_completed_key() -> String
+
+pub async fn wizard_state(@storage.Db, String) -> WizardState
+
+pub fn wizard_steps() -> Array[WizardStep]
+
+pub async fn wizard_submit(@storage.Db, AuthStore, String, String, @json.Json) -> WizardResult
+
 pub fn workbench_nav() -> Array[NavItem]
+
+pub fn world_path(String) -> String
+
+pub async fn write_file(String, String, String) -> Unit raise ConsoleError
+
+pub async fn write_persona(ConsoleApp, String, String, String) -> ConfigResult
+
+pub fn write_pref(@storage.Db, String, String) -> Unit
 
 // Errors
 pub(all) suberror ChatError {
@@ -77,6 +213,13 @@ pub(all) suberror ConsoleError {
 }
 
 // Types and methods
+pub(all) enum ActionOutcome {
+  ActionOk(@json.Json)
+  ActionErr(String)
+}
+pub fn ActionOutcome::status(Self) -> Int32
+pub fn ActionOutcome::to_json(Self) -> @json.Json
+
 pub struct AdminUser {
   username : String
   password_hash : String
@@ -116,6 +259,11 @@ pub struct ChatOutcome {
 }
 pub fn ChatOutcome::to_json(Self) -> @json.Json
 
+pub(all) enum ConfigResult {
+  ConfigOk(@json.Json)
+  ConfigErr(String)
+}
+
 pub struct ConsoleApp {
   db : @storage.Db
   auth : AuthStore
@@ -129,8 +277,9 @@ pub struct HttpResult {
   body : String
   content_type : String
   set_cookie : String?
+  location : String?
 }
-pub fn HttpResult::new(Int32, String, content_type? : String, set_cookie? : String?) -> Self
+pub fn HttpResult::new(Int32, String, content_type? : String, set_cookie? : String?, location? : String?) -> Self
 
 pub struct NavItem {
   id : String
@@ -138,6 +287,24 @@ pub struct NavItem {
   group : String
 }
 pub fn NavItem::new(String, String, String) -> Self
+
+pub struct ProviderView {
+  name : String
+  base_url : String
+  key_ref : String
+  models : Array[String]
+  has_key : Bool
+  protocol : String
+}
+pub fn ProviderView::to_json(Self) -> @json.Json
+
+pub struct QqCredentials {
+  app_id : String
+  app_secret : String
+  environment : String
+}
+
+type QqLink
 
 pub struct Route {
   method : String
@@ -171,6 +338,46 @@ pub fn TerminalBridge::new() -> Self
 pub async fn TerminalBridge::read(Self, String) -> String raise ConsoleError
 pub async fn TerminalBridge::spawn(Self, cmd? : String) -> @json.Json raise ConsoleError
 pub async fn TerminalBridge::write(Self, String, String) -> Unit raise ConsoleError
+
+pub struct ToolBundle {
+  tools : Map[String, @agent-engine.RegisteredTool]
+  warnings : Array[String]
+  close : () -> Unit
+}
+
+pub struct WizardOutcome {
+  step : String
+  message : String
+  state : WizardState
+}
+pub fn WizardOutcome::to_json(Self) -> @json.Json
+
+pub(all) enum WizardResult {
+  WizardOk(WizardOutcome)
+  WizardErr(String)
+}
+pub fn WizardResult::status(Self) -> Int32
+pub fn WizardResult::to_json(Self) -> @json.Json
+
+pub struct WizardState {
+  needs_admin : Bool
+  has_agent : Bool
+  has_provider : Bool
+  has_channel : Bool
+  has_pack : Bool
+  has_world : Bool
+  completed : Bool
+  step : Int32
+  agents : Array[String]
+}
+pub fn WizardState::to_json(Self) -> @json.Json
+
+pub struct WizardStep {
+  id : String
+  title : String
+  optional : Bool
+}
+pub fn WizardStep::new(String, String, Bool) -> Self
 
 // Type aliases
 

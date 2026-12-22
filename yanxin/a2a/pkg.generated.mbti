@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/a2a"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn a2a_agent_to_json(A2aAgentConfig) -> @json.Json
+
+pub fn a2a_error(String) -> A2aError
+
+pub fn agent_card_url(String) -> String
+
+pub fn build_user_message(String) -> @json.Json
+
+pub fn error_envelope(@json.Json, Int32, String) -> @json.Json
+
+pub fn extract_request_text(@json.Json) -> String
+
+pub fn extract_text(@json.Json) -> String
+
+pub async fn fetch_agent_card(String) -> AgentCard raise A2aError
+
+pub fn parse_a2a_agents(@json.Json) -> Array[A2aAgentConfig]
+
+pub fn parse_agent_card(@json.Json) -> AgentCard raise A2aError
+
+pub fn result_envelope(@json.Json, @json.Json) -> @json.Json
+
+pub fn rpc_url(String) -> String
+
+pub async fn send_message(String, String, timeout_ms? : Int32) -> String raise A2aError
+
+pub fn text_result(String) -> @json.Json
+
+// Errors
+pub(all) suberror A2aError {
+  A2aError(message~ : String)
+}
+pub fn A2aError::message(Self) -> String
+
+// Types and methods
+pub(all) struct A2aAgentConfig {
+  name : String
+  base_url : String
+  enabled : Bool
+}
+
+pub(all) struct AgentCard {
+  name : String
+  description : String
+  url : String
+  version : String
+  protocol_version : String
+  streaming : Bool
+  skills : Array[(String, String)]
+}
+pub fn AgentCard::new(String, String, String, skills? : Array[(String, String)]) -> Self
+pub fn AgentCard::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

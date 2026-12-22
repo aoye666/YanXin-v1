@@ -2,6 +2,7 @@ import {
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
   "moonbitlang/async/http",
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }

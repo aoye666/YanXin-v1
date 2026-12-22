@@ -158,17 +158,20 @@ async fn http_post_json(
 }
 
 ///|
-/// 发起一次非流式 chat 调用。
+/// 发起一次非流式 chat 调用。`protocol` 决定上游原生协议
+/// （openai / openai-responses / anthropic / google），缺省 OpenAI 兼容。
 pub async fn chat_once(
   base_url : String,
   api_key : String,
   request : ChatRequest,
   model : String,
   timeout_ms~ : Int32 = 60000,
+  protocol~ : String = "openai",
 ) -> ChatResult raise LlmError {
-  let url = trim_base(base_url) + "/chat/completions"
-  let body = build_chat_body(request, model).stringify()
-  let headers = json_headers(api_key)
+  let proto = Protocol::parse(protocol)
+  let (url, headers, body) = chat_endpoint(
+    proto, base_url, api_key, request, model,
+  )
   let outcome = http_post_json(url, headers, body, timeout_ms) catch {
     _ =>
       HttpOutcome::HttpFailed(
@@ -195,11 +198,12 @@ pub async fn chat_once(
       )
   }
   let prompt_text = Json::array(request.messages).stringify()
-  parse_chat_response(parsed, prompt_text)
+  parse_reply(proto, parsed, prompt_text)
 }
 
 ///|
-/// 发起一次流式 chat 调用：返回 SSE 负载字符串列表（已去掉 `[DONE]`）。
+/// 发起一次流式 chat 调用：返回归一化成 OpenAI 形状的 SSE 负载字符串列表
+/// （已去掉 `[DONE]`；非 OpenAI 协议的事件会转成 OpenAI 分片，跳过无关事件）。
 /// 上游非 200 或网络失败时抛 `LlmError`。
 pub async fn chat_stream(
   base_url : String,
@@ -207,11 +211,17 @@ pub async fn chat_stream(
   request : ChatRequest,
   model : String,
   timeout_ms~ : Int32 = 60000,
+  protocol~ : String = "openai",
 ) -> Array[String] raise LlmError {
-  let url = trim_base(base_url) + "/chat/completions"
-  let stream_request : ChatRequest = { ..request, stream: true, }
-  let body = build_chat_body(stream_request, model).stringify()
-  let headers = json_headers(api_key)
+  let proto = Protocol::parse(protocol)
+  let (url, headers, body) = chat_endpoint(
+    proto,
+    base_url,
+    api_key,
+    request,
+    model,
+    stream=true,
+  )
   let outcome = http_post_json(url, headers, body, timeout_ms) catch {
     _ =>
       HttpOutcome::HttpFailed(
@@ -229,5 +239,12 @@ pub async fn chat_stream(
   if status != 200 {
     raise error_from_status(status, text)
   }
-  parse_sse_body(text)
+  let out : Array[String] = []
+  for payload in parse_sse_body(text) {
+    match normalize_stream_payload(proto, payload) {
+      Some(value) => out.push(value)
+      None => ()
+    }
+  }
+  out
 }

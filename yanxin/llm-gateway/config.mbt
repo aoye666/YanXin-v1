@@ -5,6 +5,7 @@ pub struct ProviderConfig {
   base_url : String
   key_ref : String
   models : Array[String]
+  protocol : String
 }
 
 ///|
@@ -138,7 +139,12 @@ pub fn parse_gateway_config(
             }
           None => raise config_error(path + ".models", "缺少字段")
         }
-        providers.push({ name, base_url, key_ref, models, })
+        // 协议可选，缺省 openai（OpenAI 兼容，覆盖绝大多数中转网关）。
+        let protocol = match fields.get("protocol") {
+          Some(String(value)) if value != "" => value
+          _ => "openai"
+        }
+        providers.push({ name, base_url, key_ref, models, protocol, })
       }
     None => raise config_error("llm.providers", "缺少字段")
   }

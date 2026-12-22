@@ -13,6 +13,9 @@ fn print_help() -> Unit {
   println("  restore   恢复数据")
   println("  console   启动 Web 控制台（127.0.0.1）")
   println("  migrate   旧研心数据迁移（--from/--to/--dry-run）")
+  println(
+    "  channel   渠道账号（QQ 官方机器人接入 / 列表 / 停用）",
+  )
   println("  version   输出版本信息（--json）")
   println("  --help    显示帮助")
   println("  --version 显示版本")
@@ -125,9 +128,16 @@ async fn command_doctor(args : Array[String]) -> Unit {
     db.close()
     db_ok = true
   }
-  // 控制台端口占用检查（默认 8787，可被 --port 覆盖但 doctor 只报默认）
+  // 控制台端口占用检查（默认 8787，可被 --port 覆盖但 doctor 只报默认）。
+  //
+  // 这里也开 `reuse_addr`：真起服务时用的就是 REUSEADDR，所以只有同样带
+  // 该选项的探测才能准确回答「我能不能绑上去」。开着 REUSEADDR bind 仍然
+  // 会被**正在监听**的进程挡住，只是忽略 TIME_WAIT 残留。
   let console_port_status = try {
-    let listener = @socket.TcpServer(@socket.Addr::new(0x7F000001, 8787))
+    let listener = @socket.TcpServer(
+      @socket.Addr::new(0x7F000001, 8787),
+      reuse_addr=true,
+    )
     listener.close()
     "free"
   } catch {
@@ -241,6 +251,7 @@ async fn main {
     "version" => command_version(args)
     "console" => command_console(args)
     "migrate" => command_migrate(args)
+    "channel" => command_channel(args)
     _ => {
       println("unknown command: " + cmd)
       print_help()

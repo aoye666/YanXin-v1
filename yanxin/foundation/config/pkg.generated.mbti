@@ -6,11 +6,15 @@ import {
 }
 
 // Values
+pub fn dump_yaml(@json.Json) -> String
+
 pub async fn load_yaml_file(String) -> @json.Json raise ConfigError
 
 pub fn merge(@json.Json, @json.Json) -> @json.Json
 
 pub fn parse_yaml(String, source? : String) -> @json.Json raise ConfigError
+
+pub async fn save_yaml_file(String, @json.Json) -> Unit raise ConfigError
 
 pub fn validate(@json.Json, Schema, path? : String) -> Unit raise ConfigError
 

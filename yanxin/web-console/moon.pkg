@@ -1,13 +1,17 @@
 import {
+  "aoye/yanxin/a2a",
   "aoye/yanxin/agent-engine",
+  "aoye/yanxin/channel-gateway",
   "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/config",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
   "aoye/yanxin/foundation/process",
   "aoye/yanxin/scheduler",
+  "aoye/yanxin/tool-runtime",
   "aoye/yanxin/foundation/secrets",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
@@ -21,6 +25,9 @@ import {
 import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
+  "moonbitlang/async/http",
+  "moonbitlang/async/socket",
+  "moonbitlang/async/websocket",
 } for "test"
 
 supported_targets = "+native"

@@ -90,11 +90,27 @@ pub(all) enum Decision {
 /// | deny | allow | deny | deny |
 pub struct ApprovalGate {
   mode : ApprovalMode
+  /// 用户显式授信：跳过全部风险判定（控制台「允许危险工具」开关用）。
+  trusted : Bool
 }
 
 ///|
 pub fn ApprovalGate::new(mode : ApprovalMode) -> ApprovalGate {
-  { mode, }
+  { mode, trusted: false, }
+}
+
+///|
+/// 授信放行：保留模式信息，但所有操作都 `Allow`。
+///
+/// 只在"用户本人在场、且显式勾选过"的入口用（控制台对话页）；
+/// CLI、定时任务这类无人值守场景不要开。
+pub fn ApprovalGate::trust_all(self : ApprovalGate) -> ApprovalGate {
+  { mode: self.mode, trusted: true, }
+}
+
+///|
+pub fn ApprovalGate::is_trusted(self : ApprovalGate) -> Bool {
+  self.trusted
 }
 
 ///|
@@ -108,35 +124,40 @@ pub fn ApprovalGate::decide(
   risk : Risk,
   operation : String,
 ) -> Decision {
-  match self.mode {
-    Normal =>
-      match risk {
-        Read | Write => Allow
-        Dangerous => NeedsApproval(operation)
-      }
-    Plan =>
-      match risk {
-        Read => Allow
-        Write | Dangerous => NeedsApproval("计划待批准：" + operation)
-      }
-    Approval =>
-      match risk {
-        Read => Allow
-        Write | Dangerous => NeedsApproval(operation)
-      }
-    Deny =>
-      match risk {
-        Read => Allow
-        Write =>
-          Deny(
-            "当前是只读模式（/deny），拒绝写操作：" + operation,
-          )
-        Dangerous =>
-          Deny(
-            "当前是只读模式（/deny），拒绝危险操作：" +
-            operation,
-          )
-      }
+  if self.trusted {
+    Allow
+  } else {
+    match self.mode {
+      Normal =>
+        match risk {
+          Read | Write => Allow
+          Dangerous => NeedsApproval(operation)
+        }
+      Plan =>
+        match risk {
+          Read => Allow
+          Write | Dangerous => NeedsApproval("计划待批准：" + operation)
+        }
+      Approval =>
+        match risk {
+          Read => Allow
+          Write | Dangerous => NeedsApproval(operation)
+        }
+      Deny =>
+        match risk {
+          Read => Allow
+          Write =>
+            Deny(
+              "当前是只读模式（/deny），拒绝写操作：" +
+              operation,
+            )
+          Dangerous =>
+            Deny(
+              "当前是只读模式（/deny），拒绝危险操作：" +
+              operation,
+            )
+        }
+    }
   }
 }
 

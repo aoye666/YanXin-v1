@@ -6,10 +6,7 @@
 
 ///|
 fn onebot_segment(type_ : String, data : Json) -> Json {
-  Json::object({
-    "type": Json::string(type_),
-    "data": data,
-  })
+  Json::object({ "type": Json::string(type_), "data": data })
 }
 
 ///|
@@ -24,42 +21,65 @@ pub fn incoming_segment_to_onebot(segment : IncomingSegment) -> Json {
     Face(face_id) =>
       onebot_segment("face", Json::object({ "id": Json::string(face_id) }))
     Reply(message_seq) =>
-      onebot_segment("reply", Json::object({ "id": Json::number(message_seq.to_double()) }))
+      onebot_segment(
+        "reply",
+        Json::object({ "id": Json::number(message_seq.to_double()) }),
+      )
     Image(resource_id, temp_url, _, _, summary, sub_type) =>
-      onebot_segment("image", Json::object({
-        "file": Json::string(resource_id),
-        "url": Json::string(temp_url),
-        "summary": Json::string(summary),
-        "sub_type": Json::string(sub_type.to_string()),
-      }))
+      onebot_segment(
+        "image",
+        Json::object({
+          "file": Json::string(resource_id),
+          "url": Json::string(temp_url),
+          "summary": Json::string(summary),
+          "sub_type": Json::string(sub_type.to_string()),
+        }),
+      )
     Record(resource_id, temp_url, _) =>
-      onebot_segment("record", Json::object({
-        "file": Json::string(resource_id),
-        "url": Json::string(temp_url),
-      }))
+      onebot_segment(
+        "record",
+        Json::object({
+          "file": Json::string(resource_id),
+          "url": Json::string(temp_url),
+        }),
+      )
     Video(resource_id, temp_url, _, _, _) =>
-      onebot_segment("video", Json::object({
-        "file": Json::string(resource_id),
-        "url": Json::string(temp_url),
-      }))
+      onebot_segment(
+        "video",
+        Json::object({
+          "file": Json::string(resource_id),
+          "url": Json::string(temp_url),
+        }),
+      )
     File(file_id, file_name, file_size, file_hash) =>
-      onebot_segment("file", Json::object({
-        "file_id": Json::string(file_id),
-        "name": Json::string(file_name),
-        "size": Json::number(file_size.to_double()),
-        "file_hash": Json::string(file_hash),
-      }))
+      onebot_segment(
+        "file",
+        Json::object({
+          "file_id": Json::string(file_id),
+          "name": Json::string(file_name),
+          "size": Json::number(file_size.to_double()),
+          "file_hash": Json::string(file_hash),
+        }),
+      )
     Forward(forward_id) =>
-      onebot_segment("forward", Json::object({ "id": Json::string(forward_id) }))
+      onebot_segment(
+        "forward",
+        Json::object({ "id": Json::string(forward_id) }),
+      )
     MarketFace(url) =>
       onebot_segment("image", Json::object({ "url": Json::string(url) }))
     LightApp(app_name, _) =>
-      onebot_segment("text", Json::object({ "text": Json::string("[小程序] " + app_name) }))
+      onebot_segment(
+        "text",
+        Json::object({ "text": Json::string("[小程序] " + app_name) }),
+      )
     Xml(_, _) =>
-      onebot_segment("text", Json::object({ "text": Json::string("[卡片消息]") }))
+      onebot_segment(
+        "text",
+        Json::object({ "text": Json::string("[卡片消息]") }),
+      )
   }
 }
-
 
 ///|
 fn trim_space(text : String) -> String {
@@ -152,7 +172,9 @@ pub fn to_onebot_event(
   fields["self_id"] = Json::string(self_id)
   fields["message_id"] = Json::string(IncomingMessage::message_seq(message))
   fields["message"] = Json::array(segments)
-  fields["raw_message"] = Json::string(onebot_text(IncomingMessage::segments(message)))
+  fields["raw_message"] = Json::string(
+    onebot_text(IncomingMessage::segments(message)),
+  )
   fields["message_format"] = Json::string("array")
   fields["time"] = Json::number(event.time.to_double())
   fields["sender"] = Json::object({
@@ -166,13 +188,12 @@ pub fn to_onebot_event(
 fn sender_nickname(message : IncomingMessage) -> String {
   match message {
     FriendMsg(value) => value.friend.nickname
-    GroupMsg(value) => {
+    GroupMsg(value) =>
       if value.group_member.card != "" {
         value.group_member.card
       } else {
         value.group_member.nickname
       }
-    }
     TempMsg(_) => ""
   }
 }
@@ -182,7 +203,8 @@ fn sender_nickname(message : IncomingMessage) -> String {
 pub fn outgoing_from_onebot(message : Json) -> Array[OutgoingSegment] {
   let items = match message {
     Array(items) => items
-    String(text) => [onebot_segment("text", Json::object({ "text": Json::string(text) }))]
+    String(text) =>
+      [onebot_segment("text", Json::object({ "text": Json::string(text) }))]
     _ => []
   }
   let out : Array[OutgoingSegment] = []
@@ -215,7 +237,11 @@ pub fn outgoing_from_onebot(message : Json) -> Array[OutgoingSegment] {
       "image" => {
         let uri = {
           let file = json_str(data, "file")
-          if file != "" { file } else { json_str(data, "url") }
+          if file != "" {
+            file
+          } else {
+            json_str(data, "url")
+          }
         }
         if uri != "" {
           out.push(Image(uri, json_str(data, "summary"), Normal))
@@ -224,7 +250,11 @@ pub fn outgoing_from_onebot(message : Json) -> Array[OutgoingSegment] {
       "record" => {
         let uri = {
           let file = json_str(data, "file")
-          if file != "" { file } else { json_str(data, "url") }
+          if file != "" {
+            file
+          } else {
+            json_str(data, "url")
+          }
         }
         if uri != "" {
           out.push(Record(uri))
@@ -233,7 +263,11 @@ pub fn outgoing_from_onebot(message : Json) -> Array[OutgoingSegment] {
       "video" => {
         let uri = {
           let file = json_str(data, "file")
-          if file != "" { file } else { json_str(data, "url") }
+          if file != "" {
+            file
+          } else {
+            json_str(data, "url")
+          }
         }
         if uri != "" {
           out.push(Video(uri, json_str(data, "thumb_uri")))

@@ -39,7 +39,14 @@ pub async fn resolve_workspace_path(
 }
 
 ///|
-/// 列出工作区目录项。
+/// readdir 成功即目录（含空目录）；对普通文件 readdir 报 ENOTDIR → 非目录。
+async fn probe_dir(path : String) -> Bool noraise {
+  let _ = @fs.readdir(path) catch { _ => return false }
+  true
+}
+
+///|
+/// 列出工作区目录项（带 is_dir 标记，供文件管理器区分目录/文件）。
 pub async fn list_files(
   workspace : String,
   path : String,
@@ -50,7 +57,12 @@ pub async fn list_files(
   }
   let items : Array[Json] = []
   for entry in entries {
-    items.push(Json::object({ "name": Json::string(entry) }))
+    items.push(
+      Json::object({
+        "name": Json::string(entry),
+        "is_dir": Json::boolean(probe_dir(resolved + "/" + entry)),
+      }),
+    )
   }
   items
 }
@@ -67,5 +79,57 @@ pub async fn read_file(
   }
   data.text() catch {
     _ => raise console_error("读取文件失败：\{path}")
+  }
+}
+
+///|
+/// 写工作区文本文件（路径围栏；不存在则创建）。
+pub async fn write_file(
+  workspace : String,
+  path : String,
+  content : String,
+) -> Unit raise ConsoleError {
+  let resolved = resolve_workspace_path(workspace, path) catch { e => raise e }
+  @fs.write_file(
+    resolved,
+    @utf8.encode(content),
+    append=false,
+    create_mode=@fs.CreateMode::OpenOrCreate,
+    permission=384,
+  ) catch {
+    _ => raise console_error("写入文件失败：\{path}")
+  }
+}
+
+///|
+/// 在工作区内新建目录（路径围栏）。
+pub async fn make_dir(
+  workspace : String,
+  path : String,
+) -> Unit raise ConsoleError {
+  let resolved = resolve_workspace_path(workspace, path) catch { e => raise e }
+  @fs.mkdir(resolved, recursive=true, allow_exist=true) catch {
+    _ => raise console_error("创建目录失败：\{path}")
+  }
+}
+
+///|
+/// 删除工作区内文件 / 目录（路径围栏；目录递归）。
+pub async fn delete_path(
+  workspace : String,
+  path : String,
+) -> Unit raise ConsoleError {
+  guard path != "" && path != "." else {
+    raise console_error("不能删除根目录")
+  }
+  let resolved = resolve_workspace_path(workspace, path) catch { e => raise e }
+  if probe_dir(resolved) {
+    @fs.rmdir(resolved, recursive=true) catch {
+      _ => raise console_error("删除目录失败：\{path}")
+    }
+  } else {
+    @fs.remove(resolved) catch {
+      _ => raise console_error("删除文件失败：\{path}")
+    }
   }
 }

@@ -19,7 +19,11 @@ pub fn err_result(String) -> @json.Json
 
 pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, timeout_ms? : Int32, audit? : (@json.Json) -> Unit) -> @json.Json raise ToolError
 
+pub fn mcp_server_to_json(McpServerConfig) -> @json.Json
+
 pub fn ok_result(@json.Json) -> @json.Json
+
+pub fn parse_mcp_servers(@json.Json) -> Array[McpServerConfig]
 
 pub fn register_fs_tools(ToolRegistry, Sandbox) -> Unit
 
@@ -45,6 +49,7 @@ pub fn truncate_json(@json.Json, Int32) -> @json.Json
 pub(all) suberror McpError {
   McpError(message~ : String)
 }
+pub fn McpError::message(Self) -> String
 
 pub(all) suberror SandboxError {
   SandboxError(message~ : String)
@@ -67,6 +72,28 @@ pub async fn McpClient::connect(@async.TaskGroup[Unit], String, Array[String]) -
 pub async fn McpClient::initialize(Self) -> @json.Json raise McpError
 pub async fn McpClient::list_tools(Self) -> Array[@json.Json] raise McpError
 pub fn McpClient::pid(Self) -> Int32
+
+pub struct McpHttpClient {
+  url : String
+  headers : Array[(String, String)]
+  mut session_id : String
+  mut next_id : Int32
+}
+pub async fn McpHttpClient::call_tool(Self, String, @json.Json) -> @json.Json raise McpError
+pub async fn McpHttpClient::initialize(Self) -> @json.Json raise McpError
+pub async fn McpHttpClient::list_tools(Self) -> Array[@json.Json] raise McpError
+pub fn McpHttpClient::new(String, headers? : Array[(String, String)]) -> Self raise McpError
+
+pub(all) struct McpServerConfig {
+  name : String
+  transport : String
+  command : String
+  args : Array[String]
+  url : String
+  headers : Array[(String, String)]
+  enabled : Bool
+  risk : String
+}
 
 pub struct PluginToolSpec {
   name : String

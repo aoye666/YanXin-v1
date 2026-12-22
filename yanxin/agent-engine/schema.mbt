@@ -90,3 +90,12 @@ pub fn agent_engine_migration() -> @storage.Migration {
     "  ON compressions(session_id);",
   )
 }
+
+///|
+/// 增量迁移：messages 增加 `reasoning` 列（思维链，可折叠展示）。
+/// 旧库已应用 init（按 name 去重不会重跑），故用独立迁移名补列。
+pub fn agent_engine_reasoning_migration() -> @storage.Migration {
+  @storage.Migration::new(
+    2, "agent_engine_reasoning", "ALTER TABLE messages ADD COLUMN reasoning TEXT NOT NULL DEFAULT '';",
+  )
+}

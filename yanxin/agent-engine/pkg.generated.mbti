@@ -10,6 +10,8 @@ import {
 // Values
 pub fn agent_engine_migration() -> @storage.Migration
 
+pub fn agent_engine_reasoning_migration() -> @storage.Migration
+
 pub fn assemble(ContextInput) -> ContextOutput
 
 pub fn attachment_ref(String, String, Int64) -> @json.Json
@@ -30,7 +32,7 @@ pub fn parse_tool_call(@json.Json) -> (String, String, @json.Json) raise AgentLo
 
 pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig) -> Reply raise AgentLoopError
 
-pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, String, (String) -> Unit, LoopConfig) -> Reply raise AgentLoopError
+pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, (String) -> Unit, LoopConfig, on_think? : (String) -> Unit, on_tool? : (String) -> Unit) -> Reply raise AgentLoopError
 
 pub fn truncate_tool_result(@json.Json, max_tokens~ : Int32) -> (@json.Json, Bool)
 
@@ -82,10 +84,13 @@ pub async fn Agent::persona_text(Self, String) -> String
 
 pub struct ApprovalGate {
   mode : ApprovalMode
+  trusted : Bool
 }
 pub fn ApprovalGate::decide(Self, Risk, String) -> Decision
+pub fn ApprovalGate::is_trusted(Self) -> Bool
 pub fn ApprovalGate::mode(Self) -> ApprovalMode
 pub fn ApprovalGate::new(ApprovalMode) -> Self
+pub fn ApprovalGate::trust_all(Self) -> Self
 
 pub(all) enum ApprovalMode {
   Normal
@@ -143,10 +148,13 @@ pub struct LoopConfig {
   model_alias : String
   budget_tokens : Int32
   max_turns : Int32
+  provider_name : String
+  model_name : String
 }
 pub fn LoopConfig::new(String) -> Self
 pub fn LoopConfig::with_budget(Self, Int32) -> Self
 pub fn LoopConfig::with_max_turns(Self, Int32) -> Self
+pub fn LoopConfig::with_provider(Self, String, String) -> Self
 
 pub(all) enum MemoryVisibility {
   SessionOnly
@@ -198,10 +206,11 @@ pub struct RegisteredTool {
   name : String
   description : String
   risk : Risk
-  handler : (@json.Json) -> @json.Json
+  handler : async (@json.Json) -> @json.Json
+  parameters : String
 }
 pub fn RegisteredTool::name(Self) -> String
-pub fn RegisteredTool::new(String, String, Risk, (@json.Json) -> @json.Json) -> Self
+pub fn RegisteredTool::new(String, String, Risk, async (@json.Json) -> @json.Json, parameters? : String) -> Self
 pub fn RegisteredTool::risk(Self) -> Risk
 
 pub struct Reply {
@@ -243,6 +252,8 @@ pub struct Session {
 pub fn Session::agent_id(Self) -> String
 pub fn Session::append(@storage.Db, String, Message) -> Int32 raise SessionError
 pub fn Session::channel(Self) -> String
+pub fn Session::create_new(@storage.Db, String, String, String, String) -> Self raise SessionError
+pub fn Session::find_by_id(@storage.Db, String) -> Self? raise SessionError
 pub fn Session::find_by_peer(@storage.Db, String, String, String, String) -> Self? raise SessionError
 pub fn Session::id(Self) -> String
 pub fn Session::mode(Self) -> String
@@ -290,6 +301,6 @@ pub(all) enum ToolPermission {
 pub fn ToolPermission::to_string(Self) -> String
 
 // Type aliases
-pub type ToolHandler = (@json.Json) -> @json.Json
+pub type ToolHandler = async (@json.Json) -> @json.Json
 
 // Traits

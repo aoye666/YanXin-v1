@@ -165,3 +165,45 @@ void yanxin_pty_close(int32_t master) {
     close(master);
   }
 }
+
+// 直接向 master 写入（等价于用户键入）。非阻塞 fd 上小写入一次完成；
+// 返回实际写入字节数，失败返回 -errno。绕开异步事件循环对字符设备的调度。
+MOONBIT_FFI_EXPORT
+int32_t yanxin_pty_write(int32_t master, moonbit_bytes_t data, int32_t len) {
+  if (master < 0 || len < 0) {
+    return -EINVAL;
+  }
+  int32_t total = 0;
+  while (total < len) {
+    ssize_t n = write(master, (const char *)data + total, (size_t)(len - total));
+    if (n < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        // 写缓冲满：返回已写部分，调用方可重试。
+        return total;
+      }
+      return -errno;
+    }
+    total += (int32_t)n;
+  }
+  return total;
+}
+
+// 从 master 非阻塞读一段输出。返回字节数；无数据(EAGAIN)返回 0；EOF/错误返回 -errno。
+// 调用方把 0 当作「本轮无输出」，负数当作错误/EOF。
+MOONBIT_FFI_EXPORT
+int32_t yanxin_pty_read(int32_t master, moonbit_bytes_t buf, int32_t max_len) {
+  if (master < 0 || max_len <= 0) {
+    return -EINVAL;
+  }
+  ssize_t n = read(master, (char *)buf, (size_t)max_len);
+  if (n < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+      return 0;
+    }
+    return -errno;
+  }
+  return (int32_t)n;
+}

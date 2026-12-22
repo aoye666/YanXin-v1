@@ -83,30 +83,61 @@ pub fn estimate_tokens(text : String) -> Int32 {
 }
 
 ///|
-/// 从上游响应里读 usage；缺失时用估算。
-pub fn read_usage(
+/// 从 usage 对象里读输入/输出 token；字段缺失的一侧用估算。
+/// 各协议字段名不同（prompt_tokens / input_tokens / promptTokenCount），
+/// 由调用方指定键名。
+pub fn usage_tokens(
+  usage : Map[String, Json],
+  prompt_text : String,
+  completion_text : String,
+  input_key~ : String,
+  output_key~ : String,
+) -> (Int32, Int32, Bool) {
+  let input = match usage.get(input_key) {
+    Some(Number(value, ..)) => value.to_int()
+    _ => estimate_tokens(prompt_text)
+  }
+  let output = match usage.get(output_key) {
+    Some(Number(value, ..)) => value.to_int()
+    _ => estimate_tokens(completion_text)
+  }
+  (input, output, false)
+}
+
+///|
+/// 从上游响应里读 usage（可指定字段名）；缺失时用估算。
+pub fn read_usage_named(
   body : Json,
   prompt_text : String,
   completion_text : String,
+  input_key~ : String,
+  output_key~ : String,
 ) -> (Int32, Int32, Bool) {
   let map = match body {
     Object(map) => map
     _ => Map([])
   }
   match map.get("usage") {
-    Some(Object(usage)) => {
-      let input = match usage.get("prompt_tokens") {
-        Some(Number(value, ..)) => value.to_int()
-        _ => estimate_tokens(prompt_text)
-      }
-      let output = match usage.get("completion_tokens") {
-        Some(Number(value, ..)) => value.to_int()
-        _ => estimate_tokens(completion_text)
-      }
-      (input, output, false)
-    }
+    Some(Object(usage)) =>
+      usage_tokens(usage, prompt_text, completion_text, input_key~, output_key~)
     _ => (estimate_tokens(prompt_text), estimate_tokens(completion_text), true)
   }
+}
+
+///|
+/// 从上游响应里读 usage；缺失时用估算（OpenAI 兼容字段名）。
+pub fn read_usage(
+  body : Json,
+  prompt_text : String,
+  completion_text : String,
+) -> (Int32, Int32, Bool) {
+  read_usage_named(
+    body,
+    prompt_text,
+    completion_text,
+    input_key="prompt_tokens",
+    output_key="completion_tokens",
+  )
 }
 
 ///|

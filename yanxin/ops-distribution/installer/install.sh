@@ -23,7 +23,13 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-VERSION=$(cat "$ROOT_DIR/VERSION" 2>/dev/null || echo "0.1.0")
+# VERSION 可能带 CRLF / 行尾空白；去掉所有空白，否则安装目录会变成 "<ver>\r"。
+# 先判存在再读，避免 shell 自己往 stderr 打 "cannot open ..."。
+VERSION=""
+if [ -r "$ROOT_DIR/VERSION" ]; then
+  VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION" || true)
+fi
+[ -n "$VERSION" ] || VERSION="0.1.0"
 TARGET="$PREFIX/$VERSION"
 
 echo "研心安装计划"

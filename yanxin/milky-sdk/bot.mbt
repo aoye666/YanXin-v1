@@ -46,10 +46,10 @@ pub fn MilkyBot::new(
   base_url : String,
   access_token~ : String = "",
   self_id~ : String = "",
-  timeout_ms~ : Int = 30_000,
+  timeout_ms~ : Int32 = 30_000,
 ) -> MilkyBot {
   {
-    client: MilkyClient::new(base_url, access_token=access_token, timeout_ms=timeout_ms),
+    client: MilkyClient::new(base_url, access_token~, timeout_ms~),
     self_id,
     handlers: Map([]),
     message_handlers: [],
@@ -82,7 +82,7 @@ pub fn MilkyBot::on_message(
   handler : EventHandler,
   scene~ : String = "",
 ) -> Unit {
-  self.message_handlers.push({ scene, handler })
+  self.message_handlers.push({ scene, handler, })
 }
 
 ///|
@@ -97,7 +97,7 @@ pub fn MilkyBot::on_command(
   handler : CommandHandler,
   prefix~ : String = "/",
 ) -> Unit {
-  self.command_handlers.push({ command, prefix, handler })
+  self.command_handlers.push({ command, prefix, handler, })
 }
 
 ///|
@@ -133,7 +133,9 @@ pub async fn MilkyBot::dispatch(self : MilkyBot, event : MilkyEvent) -> Unit {
   match self.handlers.get(key) {
     Some(list) =>
       for handler in list {
-        handler(event) catch { _ => () }
+        handler(event) catch {
+          _ => ()
+        }
       }
     None => ()
   }
@@ -190,16 +192,24 @@ pub async fn MilkyBot::reply(
       let scene = IncomingMessage::scene(message).to_string()
       let segments : Array[OutgoingSegment] = []
       if scene == "group" && at_sender {
-        segments.push(OutgoingSegment::Mention(IncomingMessage::sender_id(message)))
+        segments.push(
+          OutgoingSegment::Mention(IncomingMessage::sender_id(message)),
+        )
         segments.push(OutgoingSegment::Text(" " + text))
       } else {
         segments.push(OutgoingSegment::Text(text))
       }
       // 与 Python 一致：只回群聊与好友私聊，临时会话（temp）不发。
       if scene == "group" {
-        let _ = self.client.send_group_message(IncomingMessage::peer_id(message), segments)
+        let _ = self.client.send_group_message(
+          IncomingMessage::peer_id(message),
+          segments,
+        )
       } else if scene == "friend" {
-        let _ = self.client.send_private_message(IncomingMessage::sender_id(message), segments)
+        let _ = self.client.send_private_message(
+          IncomingMessage::sender_id(message),
+          segments,
+        )
       } else {
         ()
       }
@@ -237,7 +247,9 @@ pub fn IncomingMessage::sender_id(self : IncomingMessage) -> String {
 }
 
 ///|
-pub fn IncomingMessage::segments(self : IncomingMessage) -> Array[IncomingSegment] {
+pub fn IncomingMessage::segments(
+  self : IncomingMessage,
+) -> Array[IncomingSegment] {
   match self {
     FriendMsg(message) => message.segments
     GroupMsg(message) => message.segments
@@ -278,9 +290,15 @@ pub async fn MilkyBot::send(
     Some(incoming) => {
       let scene = IncomingMessage::scene(incoming).to_string()
       if scene == "group" {
-        let _ = self.client.send_group_message(IncomingMessage::peer_id(incoming), message)
+        let _ = self.client.send_group_message(
+          IncomingMessage::peer_id(incoming),
+          message,
+        )
       } else if scene == "friend" {
-        let _ = self.client.send_private_message(IncomingMessage::sender_id(incoming), message)
+        let _ = self.client.send_private_message(
+          IncomingMessage::sender_id(incoming),
+          message,
+        )
       } else {
         ()
       }

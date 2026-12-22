@@ -4,29 +4,46 @@ package "aoye/yanxin/llm-gateway"
 import {
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async/http",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
 pub fn aggregate_deltas(Array[StreamDelta]) -> (String, String, String)
 
+pub fn anthropic_headers(String) -> Map[@http.CaseInsensitiveString, String]
+
+pub fn anthropic_stream_chunk(@json.Json) -> @json.Json?
+
 pub fn backoff_ms(Int32, Int32, cap? : Int32) -> Int32
+
+pub fn build_anthropic_body(ChatRequest, String) -> @json.Json
 
 pub fn build_chat_body(ChatRequest, String) -> @json.Json
 
 pub fn build_embeddings_body(String, @json.Json) -> @json.Json
 
-pub async fn chat_once(String, String, ChatRequest, String, timeout_ms? : Int32) -> ChatResult raise LlmError
+pub fn build_gemini_body(ChatRequest) -> @json.Json
+
+pub fn build_responses_body(ChatRequest, String) -> @json.Json
+
+pub async fn chat_once(String, String, ChatRequest, String, timeout_ms? : Int32, protocol? : String) -> ChatResult raise LlmError
 
 pub fn chat_payload(ChatResult, String) -> @json.Json
 
-pub async fn chat_stream(String, String, ChatRequest, String, timeout_ms? : Int32) -> Array[String] raise LlmError
+pub async fn chat_stream(String, String, ChatRequest, String, timeout_ms? : Int32, protocol? : String) -> Array[String] raise LlmError
+
+pub async fn chat_stream_cb(String, String, ChatRequest, String, (String) -> Unit, on_think? : (String) -> Unit, timeout_ms? : Int32, protocol? : String) -> Array[@json.Json] raise LlmError
+
+pub async fn chat_stream_provider_cb(GatewayConfig, (String) -> String, String, String, ChatRequest, (String) -> Unit, on_think? : (String) -> Unit) -> Array[@json.Json] raise LlmError
 
 pub async fn chat_with_retry(GatewayConfig, (String) -> String, String, ChatRequest, max_attempts? : Int32) -> ChatResult raise LlmError
 
 pub async fn chat_with_route(GatewayConfig, (String) -> String, String, ChatRequest) -> ChatResult raise LlmError
 
 pub async fn chat_with_route_stream(GatewayConfig, (String) -> String, String, ChatRequest) -> Array[String] raise LlmError
+
+pub async fn chat_with_route_stream_cb(GatewayConfig, (String) -> String, String, ChatRequest, (String) -> Unit, on_think? : (String) -> Unit) -> Array[@json.Json] raise LlmError
 
 pub fn classify_path(String) -> RouteKind
 
@@ -42,13 +59,35 @@ pub fn estimate_tokens(String) -> Int32
 
 pub fn find_provider(GatewayConfig, String) -> ProviderConfig raise LlmError
 
+pub fn gemini_base(String) -> String
+
+pub fn gemini_chat_url(String, String, stream? : Bool) -> String
+
+pub fn gemini_headers(String) -> Map[@http.CaseInsensitiveString, String]
+
+pub fn gemini_stream_chunk(@json.Json) -> @json.Json?
+
 pub async fn handle_request(GatewayConfig, (String) -> String, @storage.Db?, @http.Request, @http.ServerConnection, limiter? : Limiter) -> Unit
 
 pub fn has_model_alias(GatewayConfig, String) -> Bool
 
+pub fn is_known_protocol(String) -> Bool
+
 pub fn is_retryable_status(Int32) -> Bool
 
+pub fn known_protocol_names() -> Array[String]
+
+pub async fn list_models(String, String, protocol? : String, timeout_ms? : Int32) -> Array[String] raise LlmError
+
+pub fn merge_tool_call_deltas(Array[@json.Json]) -> Array[@json.Json]
+
+pub fn models_auth_headers(Protocol, String) -> Map[@http.CaseInsensitiveString, String]
+
+pub fn models_endpoint(Protocol, String) -> String
+
 pub fn models_payload(GatewayConfig) -> @json.Json
+
+pub fn parse_anthropic_reply(@json.Json, String) -> ChatResult raise LlmError
 
 pub fn parse_chat_request(@json.Json) -> (String, Array[@json.Json], Array[@json.Json], Bool) raise LlmError
 
@@ -58,21 +97,35 @@ pub fn parse_embeddings_request(@json.Json) -> (String, @json.Json) raise LlmErr
 
 pub fn parse_gateway_config(@json.Json) -> GatewayConfig raise GatewayConfigError
 
+pub fn parse_gemini_model_ids(@json.Json) -> Array[String]
+
+pub fn parse_gemini_reply(@json.Json, String) -> ChatResult raise LlmError
+
+pub fn parse_model_ids(@json.Json) -> Array[String]
+
+pub fn parse_responses_reply(@json.Json, String) -> ChatResult raise LlmError
+
 pub fn parse_sse_body(String) -> Array[String]
 
 pub fn parse_sse_line(String) -> String?
 
 pub fn read_usage(@json.Json, String, String) -> (Int32, Int32, Bool)
 
+pub fn read_usage_named(@json.Json, String, String, input_key~ : String, output_key~ : String) -> (Int32, Int32, Bool)
+
 pub fn record_usage(@storage.Db, UsageRecord) -> Unit raise @storage.SqliteError
 
 pub fn resolve_route(GatewayConfig, String) -> Route raise RouteError
+
+pub fn responses_stream_chunk(@json.Json) -> @json.Json?
 
 pub fn stream_sse(Array[String], String) -> String
 
 pub fn summarize_usage(@storage.Db, where_clause? : String) -> (Int64, Int64, Int64) raise @storage.SqliteError
 
 pub fn usage_migration() -> @storage.Migration
+
+pub fn usage_tokens(Map[String, @json.Json], String, String, input_key~ : String, output_key~ : String) -> (Int32, Int32, Bool)
 
 pub fn validate_references(GatewayConfig) -> Unit raise GatewayConfigError
 
@@ -153,11 +206,25 @@ pub struct ModelAlias {
   candidates : Array[(String, String)]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Protocol {
+  OpenAi
+  OpenAiResponses
+  Anthropic
+  Google
+}
+pub fn Protocol::equal(Self, Self) -> Bool
+pub fn Protocol::name(Self) -> String
+pub fn Protocol::not_equal(Self, Self) -> Bool
+pub fn Protocol::parse(String) -> Self
+pub fn Protocol::to_repr(Self) -> @debug.Repr
+
 pub struct ProviderConfig {
   name : String
   base_url : String
   key_ref : String
   models : Array[String]
+  protocol : String
 }
 
 pub struct Route {
@@ -174,6 +241,7 @@ pub(all) enum RouteKind {
 
 pub struct StreamDelta {
   content : String
+  reasoning : String
   tool_call_json : String
   finish_reason : String
 }

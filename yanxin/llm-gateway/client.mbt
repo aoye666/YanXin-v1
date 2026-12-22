@@ -30,15 +30,17 @@ pub fn parse_sse_body(body : String) -> Array[String] {
 }
 
 ///|
-/// 一个流式增量：内容增量 + 工具调用增量 + 结束原因。
+/// 一个流式增量：内容增量 + 思维链增量 + 工具调用增量 + 结束原因。
 pub struct StreamDelta {
   content : String
+  reasoning : String
   tool_call_json : String
   finish_reason : String
 }
 
 ///|
 /// 从 OpenAI 兼容的流式分片里取增量。
+/// 思维链字段兼容 `reasoning_content`（DeepSeek）/ `reasoning` / `reasoning_text`。
 pub fn delta_of(chunk : Json) -> StreamDelta {
   let map = match chunk {
     Object(map) => map
@@ -56,27 +58,35 @@ pub fn delta_of(chunk : Json) -> StreamDelta {
       }
     _ => Map([])
   }
-  let content = match choice.get("delta") {
-    Some(Object(delta)) =>
-      match delta.get("content") {
-        Some(String(text)) => text
-        _ => ""
-      }
+  let delta = match choice.get("delta") {
+    Some(Object(delta)) => delta
+    _ => Map([])
+  }
+  let content = match delta.get("content") {
+    Some(String(text)) => text
     _ => ""
   }
-  let tool_call_json = match choice.get("delta") {
-    Some(Object(delta)) =>
-      match delta.get("tool_calls") {
-        Some(value) => value.stringify()
-        None => ""
+  let reasoning = match delta.get("reasoning_content") {
+    Some(String(text)) => text
+    _ =>
+      match delta.get("reasoning") {
+        Some(String(text)) => text
+        _ =>
+          match delta.get("reasoning_text") {
+            Some(String(text)) => text
+            _ => ""
+          }
       }
-    _ => ""
+  }
+  let tool_call_json = match delta.get("tool_calls") {
+    Some(value) => value.stringify()
+    None => ""
   }
   let finish_reason = match choice.get("finish_reason") {
     Some(String(reason)) => reason
     _ => ""
   }
-  { content, tool_call_json, finish_reason, }
+  { content, reasoning, tool_call_json, finish_reason, }
 }
 
 ///|

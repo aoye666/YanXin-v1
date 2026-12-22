@@ -31,3 +31,34 @@ pub async fn load_yaml_file(path : String) -> Json raise ConfigError {
   }
   parse_yaml(content, source=path)
 }
+
+///|
+/// 把 JSON 结构序列化成 YAML 文本。
+///
+/// 控制台改 `config.yml`（加 provider / 模型别名）时用这里：
+/// 先读成 JSON、改结构、再整体写回，避免拼字符串拼出非法 YAML。
+pub fn dump_yaml(value : Json) -> String {
+  @moonyaml.dumps(value, indent=2)
+}
+
+///|
+/// 原子写：先写临时文件再 rename，避免半个文件把网关配置写坏。
+pub async fn save_yaml_file(
+  path : String,
+  value : Json,
+) -> Unit raise ConfigError {
+  let temp = path + ".tmp"
+  let text = dump_yaml(value)
+  @fs.write_file(
+    temp,
+    @utf8.encode(text),
+    append=false,
+    create_mode=@fs.CreateMode::OpenOrCreate,
+    permission=384,
+  ) catch {
+    _ => raise config_error(path, "写入临时文件失败")
+  }
+  @fs.rename(temp, path) catch {
+    _ => raise config_error(path, "替换配置文件失败")
+  }
+}

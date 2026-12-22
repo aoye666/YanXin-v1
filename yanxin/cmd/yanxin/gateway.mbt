@@ -3,7 +3,18 @@
 ///
 /// 默认只监听 `127.0.0.1`，端口取 `config.yml` 的 `gateway.port`（缺省 38100）。
 /// provider 的 key 通过 `llm.providers[].key_ref` 引用 vault 条目。
+///
+/// `--help` / `-h` 只打印用法后退出 0，不启动网关（同 `console` 的理由）。
 pub async fn command_gateway(args : Array[String]) -> Unit {
+  if has_flag(args, "--help") || has_flag(args, "-h") {
+    println("用法: yanxin gateway [--data-dir <dir>]")
+    println("")
+    println("  --data-dir <dir>  数据目录（默认 ~/.yanxin）")
+    println(
+      "  监听地址/端口取 config.yml 的 gateway.host / gateway.port",
+    )
+    return
+  }
   let dirs = @platform.data_dirs(data_dir_from_args(args))
   @platform.ensure_layout(dirs) catch {
     error => {
@@ -73,7 +84,29 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
     db.close()
     println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
   }
-  let key_lookup = fn(reference : String) -> String { lookup_key(reference) }
+  // key 解析：YANXIN_KEY_<REF> 环境变量 > 数据目录 vault（控制台里粘贴加密保存的）
+  // > YANXIN_KEY 全局。vault 读取是 async，先解析进表，闭包只查表。
+  let vault_keys : Map[String, String] = Map([])
+  for provider in config.providers {
+    let secret = @web-console.lookup_api_key(dirs.root, provider.key_ref) catch {
+      _ => ""
+    }
+    vault_keys[provider.key_ref] = secret
+  }
+  let key_lookup = fn(reference : String) -> String {
+    match @env.get_env_var(@web-console.key_env_name(reference)) {
+      Some(value) if value != "" => value
+      _ =>
+        match vault_keys.get(reference) {
+          Some(value) if value != "" => value
+          _ =>
+            match @env.get_env_var("YANXIN_KEY") {
+              Some(value) => value
+              None => ""
+            }
+        }
+    }
+  }
   let limiter = @llm-gateway.Limiter::new(config.governance.max_concurrency)
   server.run_forever((request, _reader, conn) => {
     @llm-gateway.handle_request(

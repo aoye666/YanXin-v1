@@ -29,12 +29,18 @@ async test "PTY 起一个 shell 命令并读回输出" {
     _ => fail("PTY spawn 失败（未知错误）")
   }
   let buf = StringBuilder()
-  for ;; {
-    let chunk = session.read_some() catch { _ => break }
+  // read_some 是非阻塞轮询：无数据返回 None，不能据此 break，
+  // 需要带休眠重试直到读到目标输出或超时。
+  for i = 0; i < 100; i = i + 1 {
+    let chunk = session.read_some() catch { _ => None }
     match chunk {
-      Some(data) => buf.write_string(@utf8.decode(data))
-      None => break
+      Some(data) => buf.write_string(@utf8.decode(data) catch { _ => "" })
+      None => ()
     }
+    if buf.to_string().contains("hello-pty") {
+      break
+    }
+    @async.sleep(20)
   }
   let out = buf.to_string()
   // PTY 会把 `\n` 转成 `\r\n`，所以只断言内容。

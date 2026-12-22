@@ -255,3 +255,99 @@ pub fn Session::tail(
   messages.rev_in_place()
   messages
 }
+
+///|
+/// 按会话 id 查；不存在返回 `None`。
+pub fn Session::find_by_id(
+  db : @storage.Db,
+  id : String,
+) -> Session? raise SessionError {
+  let sql = "SELECT id, agent_id, channel, peer_id, mode FROM sessions" +
+    " WHERE id = '" +
+    escape_sql(id) +
+    "' LIMIT 1"
+  let row = db.query_row(sql) catch {
+    @storage.SqliteError::SqliteError(message~) =>
+      raise session_error("查询会话失败：\{message}")
+    _ => raise session_error("查询会话失败")
+  }
+  match row {
+    Some(value) =>
+      Some({
+        id: value.get_text(0),
+        agent_id: value.get_text(1),
+        channel: value.get_text(2),
+        peer_id: value.get_text(3),
+        mode: value.get_text(4),
+      })
+    None => None
+  }
+}
+
+///|
+/// 显式新建一个会话（**不按 peer 去重**）：控制台「新对话」用。
+///
+/// 与 `Session::open` 的区别：open 会把同一 (agent, channel, peer, mode)
+/// 视为同一个会话（群聊/私聊连续性需要）；而用户点「新对话」是明确要一条
+/// 全新的会话线，所以这里每次都插入新行，id 用时间戳 + 随机后缀保证唯一。
+pub fn Session::create_new(
+  db : @storage.Db,
+  agent_id : String,
+  channel : String,
+  peer_id : String,
+  mode : String,
+) -> Session raise SessionError {
+  let now = @env.now()
+  let suffix = match @env.rand(4) {
+    Some(bytes) => {
+      let out = StringBuilder()
+      for raw in bytes {
+        out.write_string((0x100 + raw.to_int()).to_string()[1:].to_owned())
+      }
+      out.to_string()
+    }
+    None => ""
+  }
+  // 保证 id 唯一：同一毫秒内连点「新对话」也要拿到不同 id，
+  // 所以候选 id 若已存在就追加递增序号。
+  let base = "sess-" +
+    now.to_string() +
+    "-" +
+    suffix +
+    "-" +
+    escape_sql(agent_id)
+  let mut id = base
+  let mut attempt = 0
+  while attempt < 1000 {
+    let clash = Session::find_by_id(db, id) catch { _ => None }
+    match clash {
+      Some(_) => {
+        attempt = attempt + 1
+        id = base + "-" + attempt.to_string()
+      }
+      None => break
+    }
+  }
+  let sql = "INSERT INTO sessions (id, agent_id, channel, peer_id, mode, created_at, updated_at)" +
+    " VALUES ('" +
+    escape_sql(id) +
+    "', '" +
+    escape_sql(agent_id) +
+    "', '" +
+    escape_sql(channel) +
+    "', '" +
+    escape_sql(peer_id) +
+    "', '" +
+    escape_sql(mode) +
+    "', " +
+    now.to_string() +
+    ", " +
+    now.to_string() +
+    ")"
+  db.exec(sql) catch {
+    @storage.SqliteError::SqliteError(message~) =>
+      raise session_error("创建会话失败：\{message}")
+    _ => raise session_error("创建会话失败")
+  }
+  { id, agent_id, channel, peer_id, mode, }
+}

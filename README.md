@@ -31,7 +31,7 @@ export PATH="$HOME/.moon/bin:$PATH"
 export MOON_CC="$HOME/toolchain/cc-wrapper.sh"   # native 编译需要 zig cc wrapper
 
 moon check            # 0 errors
-moon test             # yanxin 232 + yanzhi 25，全绿
+moon test             # yanxin 227 + yanzhi 25，全绿
 moon fmt --check
 ```
 
@@ -63,7 +63,9 @@ cd ../yanzhi && moon build cmd/yanzhi --release --target native
 | yanzhi 插件（world/companion/group/media/preset） | 纯逻辑层完成，sidecar 打包待补 |
 | yanzhi-agent | 安装器 + verify + CLI 完成 |
 
-测试：**yanxin 232 passed / yanzhi 25 passed**，`moon check` 0 errors。
+测试：**yanxin 227 passed / yanzhi 25 passed**，`moon check` 0 errors。
+
+> yanzhi 的 25 是整个 `yanzhi/` 模块的合计：五组插件 world 5 / companion 3 / group 3 / media 1 / preset 1（共 13），加 agent 12。不要把 25 重复计到五组插件头上。
 
 ## 开发约定
 

@@ -26,6 +26,7 @@ pub async fn chat_with_retry(
         request,
         model,
         timeout_ms=config.governance.timeout_ms,
+        protocol=provider.protocol,
       ) catch {
         error => {
           last_error = Some(error)

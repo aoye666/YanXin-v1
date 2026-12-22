@@ -40,6 +40,18 @@ pub fn make_token(username : String) -> String {
 }
 
 ///|
+/// 由会话 token 派生 CSRF token。
+///
+/// 为什么需要派生而不是直接复用 session token：
+/// session cookie 是 `HttpOnly`，浏览器 JS 读不到它；而 CSRF 校验要求
+/// 请求头里带一个与服务端记录一致的值。把 session token 派生成 CSRF 值后，
+/// 服务端在渲染页面时把它写进 `<meta name="csrf-token">`，JS 读取后随
+/// 写请求发送——既不暴露 session token，又能挡住跨站请求。
+pub fn csrf_for_session(token : String) -> String {
+  @audit.sha256_hex_string("csrf:" + token + ":yanxin-console")[:32].to_owned()
+}
+
+///|
 /// 管理员账号。
 pub struct AdminUser {
   username : String

@@ -436,6 +436,25 @@ test "审批门：deny 下写被拒绝" {
 }
 
 ///|
+test "审批门：trust_all 连 deny 也放行（用户显式授信）" {
+  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Deny)
+  assert_false(gate.is_trusted())
+  let trusted = gate.trust_all()
+  assert_true(trusted.is_trusted())
+  assert_true(trusted.mode() is @agent-engine.Deny)
+  assert_true(
+    trusted.decide(@agent-engine.Write, "write") is @agent-engine.Allow,
+  )
+  assert_true(
+    trusted.decide(@agent-engine.Dangerous, "rm -rf /") is @agent-engine.Allow,
+  )
+  // 未授信的同一个门仍然是只读
+  assert_true(
+    gate.decide(@agent-engine.Write, "write") is @agent-engine.Deny(_),
+  )
+}
+
+///|
 test "审批门：命令解析" {
   assert_true(@agent-engine.parse_command("/plan") is Some(@agent-engine.Plan))
   assert_true(
@@ -606,6 +625,8 @@ async test "流式运行：分片回调 + 聚合落库" {
       agent,
       session,
       mode,
+      @agent-engine.ApprovalGate::new(@agent-engine.Normal),
+      Map([]),
       "你好",
       fn(text) { chunks.push(text) },
       @agent-engine.LoopConfig::new("default"),
@@ -624,4 +645,133 @@ async test "流式运行：分片回调 + 聚合落库" {
     assert_eq(messages[1].content, "你好")
     drop_db(db)
   })
+}
+
+///|
+async test "run_stream：思维链落库 reasoning 列" {
+  let upstream = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let upstream_port = upstream.addr.port()
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      let (conn, _) = upstream.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let _ = sc.read_request() catch { _ => return }
+      let _ = sc.read_all() catch { _ => @utf8.encode("") }
+      let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+      headers[@http.CaseInsensitiveString("content-type")] = "text/event-stream"
+      sc.send_response(200, "OK", extra_headers=headers) catch {
+        _ => return
+      }
+      let body =
+        #|data: {"choices":[{"delta":{"reasoning_content":"先想"}}]}
+        #|data: {"choices":[{"delta":{"content":"后答"}}]}
+        #|data: [DONE]
+        #|
+      sc.write(@utf8.encode(body)) catch {
+        _ => ()
+      }
+      sc.end_response() catch {
+        _ => ()
+      }
+      sc.close()
+      upstream.close()
+    })
+    @async.sleep(100)
+    let db = @storage.Db::open("/tmp/yanxin-ae-think-\{@env.now()}.db") catch {
+      _ => fail("打开数据库失败")
+    }
+    @storage.migrate(db, [
+      @agent-engine.agent_engine_migration(),
+      @agent-engine.agent_engine_reasoning_migration(),
+    ]) catch {
+      _ => fail("迁移失败")
+    }
+    let gateway = @llm-gateway.parse_gateway_config(
+      @json.parse(
+        "{\"llm\":{\"providers\":[{\"name\":\"a\",\"base_url\":\"http://127.0.0.1:" +
+        upstream_port.to_string() +
+        "/v1\",\"key_ref\":\"k\",\"models\":[\"m1\"]}],\"models\":{\"default\":[{\"provider\":\"a\",\"model\":\"m1\"}]}}}",
+      ),
+    ) catch {
+      _ => fail("解析网关配置失败")
+    }
+    let agent = @agent-engine.Agent::create(
+      db, "/tmp/yanxin-ae-think", "t1", "思考",
+    ) catch {
+      _ => fail("创建 Agent 失败")
+    }
+    let session = @agent-engine.Session::open(db, "t1", "qq", "u1", "companion") catch {
+      _ => fail("打开会话失败")
+    }
+    let mode = @agent-engine.Mode::builtin(@agent-engine.Companion)
+    let thinks : Array[String] = []
+    let reply = @agent-engine.run_stream(
+      db,
+      gateway,
+      fn(_) { "" },
+      agent,
+      session,
+      mode,
+      @agent-engine.ApprovalGate::new(@agent-engine.Normal),
+      Map([]),
+      "hi",
+      fn(_) {  },
+      @agent-engine.LoopConfig::new("default"),
+      on_think=fn(t) { thinks.push(t) },
+    ) catch {
+      _ => fail("流式运行失败")
+    }
+    assert_eq(reply.content(), "后答")
+    assert_eq(thinks.length(), 1)
+    assert_eq(thinks[0], "先想")
+    let row = db.query_row(
+      "SELECT reasoning FROM messages WHERE role = 'assistant' ORDER BY seq DESC LIMIT 1",
+    ) catch {
+      _ => fail("查询 reasoning 失败")
+    }
+    match row {
+      Some(r) => assert_eq(r.get_text(0), "先想")
+      None => fail("缺少助手消息")
+    }
+    drop_db(db)
+  })
+}
+
+///|
+async test "Session：create_new 每次都建新会话，find_by_id 能读回" {
+  let db = @storage.Db::open("/tmp/yanxin-sess-new-\{@env.now()}.db") catch {
+    _ => fail("打开数据库失败")
+  }
+  @storage.migrate(db, [
+    @agent-engine.agent_engine_migration(),
+    @agent-engine.agent_engine_reasoning_migration(),
+  ]) catch {
+    _ => fail("迁移失败")
+  }
+  let a = @agent-engine.Session::create_new(
+    db, "ag", "web", "peer", "companion",
+  ) catch {
+    _ => fail("建会话失败")
+  }
+  let b = @agent-engine.Session::create_new(
+    db, "ag", "web", "peer", "companion",
+  ) catch {
+    _ => fail("建会话失败")
+  }
+  assert_true(a.id() != b.id())
+  // open 会复用同一 (agent, channel, peer, mode)
+  let o1 = @agent-engine.Session::open(db, "ag", "web", "peer", "companion") catch {
+    _ => fail("open 失败")
+  }
+  let o2 = @agent-engine.Session::open(db, "ag", "web", "peer", "companion") catch {
+    _ => fail("open 失败")
+  }
+  assert_eq(o1.id(), o2.id())
+  // find_by_id 读回
+  let found = @agent-engine.Session::find_by_id(db, b.id()) catch { _ => None }
+  match found {
+    Some(s) => assert_eq(s.id(), b.id())
+    None => fail("find_by_id 找不到新会话")
+  }
+  drop_db(db)
 }

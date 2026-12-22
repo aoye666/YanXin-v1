@@ -42,7 +42,9 @@ yanxin/tool-runtime/
 │   ├── http.mbt      # HTTP 请求
 │   ├── memory.mbt    # 记忆读写（委托 memory）
 │   └── schedule.mbt  # 定时任务（委托 scheduler）
-├── mcp.mbt           # MCP 客户端（stdio / SSE / Streamable HTTP）
+├── mcp.mbt           # MCP 客户端（stdio）
+├── mcp_http.mbt      # MCP Streamable HTTP 客户端
+├── mcp_config.mbt    # config.yml 的 mcp.servers 解析
 ├── sandbox.mbt       # 路径围栏 + 工作区限制
 └── executor.mbt      # 统一执行入口（审批 → 沙箱 → 执行 → 截断）
 ```
@@ -131,6 +133,9 @@ pub async fn execute(
 
 - 单元：路径围栏（`..` / 绝对路径 / 符号链接）、审批门、超时、截断。
 - 集成：内置工具（临时目录）、shell 执行、PTY 会话。
+- 控制台接线：`web-console.build_builtin_tools` 以 `agent_workspace(data_dir)` 为沙箱根
+  调用 `register_fs_tools / register_shell_tools / register_http_tools`，
+  再把 `@tool-runtime.Risk` 映射成 `@agent-engine.Risk` 合并进对话工具表。
 - MCP：假 MCP Server（stdio）跑通 `list_tools` + `call_tool`。
 - 不访问外网（HTTP 用假 server）。
 

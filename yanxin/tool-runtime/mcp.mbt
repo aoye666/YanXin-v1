@@ -34,12 +34,15 @@ pub async fn McpClient::connect(
   let (stdout_input, stdout_output) = @proc.read_from_process() catch {
     _ => raise mcp_error("创建 MCP stdout 管道失败")
   }
+  // no_wait=true 很关键：默认 false 时任务组会一直等到子进程退出，
+  // 对话请求就会挂住；true 表示组结束时自动终止子进程。
   let process = @proc.spawn(
     group,
     cmd,
     args,
     stdin=stdin_input,
     stdout=stdout_output,
+    no_wait=true,
   ) catch {
     _ => raise mcp_error("启动 MCP Server 失败：\{cmd}")
   }

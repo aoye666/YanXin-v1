@@ -12,7 +12,9 @@
 
 ///|
 pub fn json_parse(text : String) -> Json {
-  @json.parse(text) catch { _ => Json::null() }
+  @json.parse(text) catch {
+    _ => Json::null()
+  }
 }
 
 ///|
@@ -35,7 +37,9 @@ pub fn json_int(value : Json, key : String) -> Int64 {
       match map.get(key) {
         Some(Number(number, ..)) => number.to_int64()
         Some(String(text)) =>
-          @string.parse_double(text).to_int64() catch { _ => 0L }
+          @string.parse_double(text).to_int64() catch {
+            _ => 0L
+          }
         _ => 0L
       }
     _ => 0L
@@ -393,7 +397,9 @@ pub(all) struct GroupAnnouncementEntity {
 }
 
 ///|
-pub fn GroupAnnouncementEntity::from_json(value : Json) -> GroupAnnouncementEntity {
+pub fn GroupAnnouncementEntity::from_json(
+  value : Json,
+) -> GroupAnnouncementEntity {
   {
     group_id: json_str(value, "group_id"),
     announcement_id: json_str(value, "announcement_id"),
@@ -549,15 +555,8 @@ pub fn IncomingSegment::from_json(value : Json) -> IncomingSegment {
     "forward" => Forward(json_str(data, "forward_id"))
     "market_face" => MarketFace(json_str(data, "url"))
     "light_app" =>
-      LightApp(
-        json_str(data, "app_name"),
-        json_str(data, "json_payload"),
-      )
-    "xml" =>
-      Xml(
-        json_int(data, "service_id"),
-        json_str(data, "xml_payload"),
-      )
+      LightApp(json_str(data, "app_name"), json_str(data, "json_payload"))
+    "xml" => Xml(json_int(data, "service_id"), json_str(data, "xml_payload"))
     _ => Text("[" + kind + "]")
   }
 }
@@ -566,15 +565,32 @@ pub fn IncomingSegment::from_json(value : Json) -> IncomingSegment {
 pub fn IncomingSegment::to_json(self : IncomingSegment) -> Json {
   match self {
     Text(text) =>
-      Json::object({ "type": Json::string("text"), "data": Json::object({ "text": Json::string(text) }) })
+      Json::object({
+        "type": Json::string("text"),
+        "data": Json::object({ "text": Json::string(text) }),
+      })
     Mention(user_id) =>
-      Json::object({ "type": Json::string("mention"), "data": Json::object({ "user_id": Json::string(user_id) }) })
+      Json::object({
+        "type": Json::string("mention"),
+        "data": Json::object({ "user_id": Json::string(user_id) }),
+      })
     MentionAll =>
-      Json::object({ "type": Json::string("mention_all"), "data": Json::object({}) })
+      Json::object({
+        "type": Json::string("mention_all"),
+        "data": Json::object({}),
+      })
     Face(face_id) =>
-      Json::object({ "type": Json::string("face"), "data": Json::object({ "face_id": Json::string(face_id) }) })
+      Json::object({
+        "type": Json::string("face"),
+        "data": Json::object({ "face_id": Json::string(face_id) }),
+      })
     Reply(message_seq) =>
-      Json::object({ "type": Json::string("reply"), "data": Json::object({ "message_seq": Json::number(message_seq.to_double()) }) })
+      Json::object({
+        "type": Json::string("reply"),
+        "data": Json::object({
+          "message_seq": Json::number(message_seq.to_double()),
+        }),
+      })
     Image(resource_id, temp_url, width, height, summary, sub_type) =>
       Json::object({
         "type": Json::string("image"),
@@ -618,9 +634,15 @@ pub fn IncomingSegment::to_json(self : IncomingSegment) -> Json {
         }),
       })
     Forward(forward_id) =>
-      Json::object({ "type": Json::string("forward"), "data": Json::object({ "forward_id": Json::string(forward_id) }) })
+      Json::object({
+        "type": Json::string("forward"),
+        "data": Json::object({ "forward_id": Json::string(forward_id) }),
+      })
     MarketFace(url) =>
-      Json::object({ "type": Json::string("market_face"), "data": Json::object({ "url": Json::string(url) }) })
+      Json::object({
+        "type": Json::string("market_face"),
+        "data": Json::object({ "url": Json::string(url) }),
+      })
     LightApp(app_name, json_payload) =>
       Json::object({
         "type": Json::string("light_app"),
@@ -665,15 +687,32 @@ pub(all) struct OutgoingForwardedMessage {
 pub fn OutgoingSegment::to_json(self : OutgoingSegment) -> Json {
   match self {
     Text(text) =>
-      Json::object({ "type": Json::string("text"), "data": Json::object({ "text": Json::string(text) }) })
+      Json::object({
+        "type": Json::string("text"),
+        "data": Json::object({ "text": Json::string(text) }),
+      })
     Mention(user_id) =>
-      Json::object({ "type": Json::string("mention"), "data": Json::object({ "user_id": Json::string(user_id) }) })
+      Json::object({
+        "type": Json::string("mention"),
+        "data": Json::object({ "user_id": Json::string(user_id) }),
+      })
     MentionAll =>
-      Json::object({ "type": Json::string("mention_all"), "data": Json::object({}) })
+      Json::object({
+        "type": Json::string("mention_all"),
+        "data": Json::object({}),
+      })
     Face(face_id) =>
-      Json::object({ "type": Json::string("face"), "data": Json::object({ "face_id": Json::string(face_id) }) })
+      Json::object({
+        "type": Json::string("face"),
+        "data": Json::object({ "face_id": Json::string(face_id) }),
+      })
     Reply(message_seq) =>
-      Json::object({ "type": Json::string("reply"), "data": Json::object({ "message_seq": Json::number(message_seq.to_double()) }) })
+      Json::object({
+        "type": Json::string("reply"),
+        "data": Json::object({
+          "message_seq": Json::number(message_seq.to_double()),
+        }),
+      })
     Image(uri, summary, sub_type) =>
       Json::object({
         "type": Json::string("image"),
@@ -684,11 +723,17 @@ pub fn OutgoingSegment::to_json(self : OutgoingSegment) -> Json {
         }),
       })
     Record(uri) =>
-      Json::object({ "type": Json::string("record"), "data": Json::object({ "uri": Json::string(uri) }) })
+      Json::object({
+        "type": Json::string("record"),
+        "data": Json::object({ "uri": Json::string(uri) }),
+      })
     Video(uri, thumb_uri) =>
       Json::object({
         "type": Json::string("video"),
-        "data": Json::object({ "uri": Json::string(uri), "thumb_uri": Json::string(thumb_uri) }),
+        "data": Json::object({
+          "uri": Json::string(uri),
+          "thumb_uri": Json::string(thumb_uri),
+        }),
       })
     Forward(messages) => {
       let out : Array[Json] = []
@@ -705,7 +750,10 @@ pub fn OutgoingSegment::to_json(self : OutgoingSegment) -> Json {
           }),
         )
       }
-      Json::object({ "type": Json::string("forward"), "data": Json::object({ "messages": Json::array(out) }) })
+      Json::object({
+        "type": Json::string("forward"),
+        "data": Json::object({ "messages": Json::array(out) }),
+      })
     }
   }
 }
@@ -775,7 +823,9 @@ pub fn IncomingMessage::parse(value : Json) -> IncomingMessage {
         time: json_int(value, "time"),
         segments: parse_segments(json_array(value, "segments")),
         group: GroupEntity::from_json(json_obj(value, "group")),
-        group_member: GroupMemberEntity::from_json(json_obj(value, "group_member")),
+        group_member: GroupMemberEntity::from_json(
+          json_obj(value, "group_member"),
+        ),
       })
     "temp" =>
       TempMsg({
@@ -851,7 +901,6 @@ pub fn message2text_with_sender(
 ) -> String {
   "[" + sender_name + "]: " + message2text(segments)
 }
-
 
 // ── 群通知（对应 models.py 的 GroupNotification 判别联合）────────────
 
@@ -1119,7 +1168,8 @@ pub(all) struct MilkyEvent {
 
 ///|
 pub fn MilkyEvent::parse(payload : Json) -> MilkyEvent? {
-  let event_type = match EventType::from_string(json_str(payload, "event_type")) {
+  let event_type = match
+    EventType::from_string(json_str(payload, "event_type")) {
     Some(value) => value
     None => return None
   }
@@ -1189,8 +1239,10 @@ pub fn EventCategory::to_string(self : EventCategory) -> String {
 pub fn MilkyEvent::category(self : MilkyEvent) -> EventCategory {
   match self.event_type {
     MessageReceive => MessageCategory
-    FriendRequest | GroupJoinRequest | GroupInvitedJoinRequest | GroupInvitation =>
-      RequestCategory
+    FriendRequest
+    | GroupJoinRequest
+    | GroupInvitedJoinRequest
+    | GroupInvitation => RequestCategory
     _ => NoticeCategory
   }
 }
@@ -1201,7 +1253,11 @@ pub fn MilkyEvent::category(self : MilkyEvent) -> EventCategory {
 pub fn IncomingMessage::display_name(self : IncomingMessage) -> String {
   match self {
     FriendMsg(value) =>
-      if value.friend.remark != "" { value.friend.remark } else { value.friend.nickname }
+      if value.friend.remark != "" {
+        value.friend.remark
+      } else {
+        value.friend.nickname
+      }
     GroupMsg(value) =>
       if value.group_member.card != "" {
         value.group_member.card

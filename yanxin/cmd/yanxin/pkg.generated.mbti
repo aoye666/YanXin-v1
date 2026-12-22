@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub async fn command_channel(Array[String]) -> Unit
+
 pub async fn command_gateway(Array[String]) -> Unit
 
 pub async fn load_services(String) -> Array[@process.ServiceSpec]

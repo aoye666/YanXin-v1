@@ -30,6 +30,18 @@ pub fn ConsoleApp::new(db : @storage.Db, data_dir~ : String = "") -> ConsoleApp 
 }
 
 ///|
+fn body_bool(body : Json, key : String) -> Bool {
+  match body {
+    Object(map) =>
+      match map.get(key) {
+        Some(True) => true
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 fn body_string(body : Json, key : String) -> String {
   match body {
     Object(map) =>
@@ -157,42 +169,18 @@ fn handle_memories_search(app : ConsoleApp, query : String) -> Json {
 }
 
 ///|
-fn handle_logs_query(app : ConsoleApp) -> Json {
-  let rows = table_rows(
-    app.db,
-    "SELECT id, level, module, message, created_at FROM logs ORDER BY id DESC LIMIT 100",
-  )
-  let items : Array[Json] = []
-  for row in rows {
-    items.push(
-      Json::object({
-        "id": Json::number(row.get_int(0).to_double()),
-        "level": Json::string(row.get_text(1)),
-        "module": Json::string(row.get_text(2)),
-        "message": Json::string(row.get_text(3)),
-        "created_at": Json::number(row.get_int(4).to_double()),
-      }),
-    )
-  }
-  json_ok(Json::array(items))
+/// 日志：V1 的日志走文件 sink（`<data-dir>/logs/*.log`，JSON 行），没有 `logs` 表，
+/// 所以这里直接 tail 最新的日志文件。
+async fn handle_logs_query(app : ConsoleApp) -> Json {
+  let entries = tail_logs(app.data_dir, 100)
+  json_ok(Json::array(entries))
 }
 
 ///|
-fn handle_plugins_list(app : ConsoleApp) -> Json {
-  let rows = table_rows(
-    app.db,
-    "SELECT id, version, status FROM plugins ORDER BY id ASC",
-  )
-  let items : Array[Json] = []
-  for row in rows {
-    items.push(
-      Json::object({
-        "id": Json::string(row.get_text(0)),
-        "version": Json::string(row.get_text(1)),
-        "status": Json::string(row.get_text(2)),
-      }),
-    )
-  }
+/// 能力/插件：扫 `<data-dir>/plugins/<id>/manifest.json`（V1 现在的安装方式），
+/// 而不是查 `plugins` 表——表只在走 plugin-system 注册流程时才有数据。
+async fn handle_plugins_list(app : ConsoleApp) -> Json {
+  let items = list_installed_plugins(app.data_dir)
   json_ok(Json::array(items))
 }
 
@@ -255,30 +243,112 @@ fn handle_sessions_list(app : ConsoleApp) -> Json {
 ///|
 fn handle_session_messages(app : ConsoleApp, session_id : String) -> Json {
   let escaped = session_id.replace_all(old="'", new="''")
-  let rows = table_rows(
-    app.db,
-    "SELECT id, seq, role, content, tokens, created_at FROM messages WHERE session_id = '" +
+  let base = "SELECT id, seq, role, content, tokens, created_at FROM messages WHERE session_id = '" +
     escaped +
-    "' ORDER BY seq ASC LIMIT 200",
-  )
+    "' ORDER BY seq ASC LIMIT 200"
+  let with_reasoning = "SELECT id, seq, role, content, tokens, created_at, reasoning FROM messages WHERE session_id = '" +
+    escaped +
+    "' ORDER BY seq ASC LIMIT 200"
+  // 旧库可能尚无 reasoning 列，回退到不带它的查询。
+  let mut has_reasoning = true
+  let rows = table_rows(app.db, with_reasoning)
+  let rows = if rows.length() == 0 {
+    let fallback = table_rows(app.db, base)
+    if fallback.length() > 0 {
+      has_reasoning = false
+    }
+    fallback
+  } else {
+    rows
+  }
   let items : Array[Json] = []
   for row in rows {
-    items.push(
-      Json::object({
-        "id": Json::number(row.get_int(0).to_double()),
-        "seq": Json::number(row.get_int(1).to_double()),
-        "role": Json::string(row.get_text(2)),
-        "content": Json::string(row.get_text(3)),
-        "tokens": Json::number(row.get_int(4).to_double()),
-        "created_at": Json::number(row.get_int(5).to_double()),
-      }),
-    )
+    let fields : Map[String, Json] = Map([
+      ("id", Json::number(row.get_int(0).to_double())),
+      ("seq", Json::number(row.get_int(1).to_double())),
+      ("role", Json::string(row.get_text(2))),
+      ("content", Json::string(row.get_text(3))),
+      ("tokens", Json::number(row.get_int(4).to_double())),
+      ("created_at", Json::number(row.get_int(5).to_double())),
+    ])
+    if has_reasoning {
+      fields["reasoning"] = Json::string(row.get_text(6))
+    }
+    items.push(Json::object(fields))
   }
   json_ok(Json::array(items))
 }
 
 ///|
-/// 从 path 中取查询参数（如 `/api/x?query=a&limit=10`）。
+/// 单个十六进制字符 → 数值；非法返回 -1。
+fn hex_val(u : UInt16) -> Int32 {
+  if u >= 48 && u <= 57 {
+    (u - 48).to_int()
+  } else if u >= 97 && u <= 102 {
+    (u - 97 + 10).to_int()
+  } else if u >= 65 && u <= 70 {
+    (u - 65 + 10).to_int()
+  } else {
+    -1
+  }
+}
+
+///|
+/// percent-decode（%XX → 字节，+ → 空格），支持 UTF-8 多字节（中文文件名）。
+pub fn url_decode(s : String) -> String {
+  let out = StringBuilder()
+  let pend : Array[Byte] = []
+  let flush = fn() {
+    if pend.length() > 0 {
+      out.write_string(@utf8.decode(Bytes::from_array(pend)) catch { _ => "" })
+      pend.clear()
+    }
+  }
+  let mut i = 0
+  while i < s.length() {
+    let u = s[i]
+    if u == 37 && i + 2 < s.length() {
+      let a = hex_val(s[i + 1])
+      let b = hex_val(s[i + 2])
+      if a >= 0 && b >= 0 {
+        pend.push((a * 16 + b).to_byte())
+        i = i + 3
+        continue
+      }
+    }
+    flush()
+    if u == 43 {
+      out.write_string(" ")
+      i = i + 1
+    } else {
+      match s.get_char(i) {
+        Some(c) => {
+          out.write_string("\{c}")
+          i = i + (if c.to_int() > 0xFFFF { 2 } else { 1 })
+        }
+        None => i = i + 1
+      }
+    }
+  }
+  flush()
+  out.to_string()
+}
+
+///|
+/// body 里的 enabled（缺省 true）。
+fn enabled_of(body : Json) -> Bool {
+  match body {
+    Object(map) =>
+      match map.get("enabled") {
+        Some(False) => false
+        _ => true
+      }
+    _ => true
+  }
+}
+
+///|
+/// 从 path 中取查询参数（如 `/api/x?query=a&limit=10`），值做 URL 解码。
 fn query_param(path : String, name : String) -> String {
   let query = match path.find("?") {
     Some(index) => path[index + 1:].to_owned()
@@ -289,26 +359,21 @@ fn query_param(path : String, name : String) -> String {
     Some(index) => {
       let start = index + prefix.length()
       let rest = query[start:]
-      match rest.find("&") {
+      let raw = match rest.find("&") {
         Some(end) => rest[:end].to_owned()
         None => rest.to_owned()
       }
+      url_decode(raw)
     }
     None => ""
   }
 }
 
 ///|
-fn handle_wizard_state(app : ConsoleApp) -> Json {
-  let admins = count_table(app.db, "admin_users")
-  let agents = count_table(app.db, "agents")
-  json_ok(
-    Json::object({
-      "needs_admin": Json::boolean(admins == 0),
-      "has_agent": Json::boolean(agents > 0),
-      "step": Json::number(if admins == 0 { 1 } else { 2 }),
-    }),
-  )
+/// `GET /api/wizard`：完整向导状态（含各步产物是否存在）。
+async fn handle_wizard_state(app : ConsoleApp) -> Json {
+  let state = wizard_state(app.db, app.data_dir)
+  json_ok(state.to_json())
 }
 
 ///|
@@ -320,9 +385,17 @@ fn require_auth(app : ConsoleApp, cookie : String) -> Bool {
 }
 
 ///|
-fn require_csrf(cookie : String, csrf : String) -> Bool {
+/// CSRF 校验：接受「session token 本身」或「由它派生的 CSRF 值」。
+///
+/// 早期实现只认 `csrf == session_token`，但 session cookie 是 `HttpOnly`，
+/// 浏览器 JS 读不到，于是页面上所有写操作都会 403。现在服务端渲染页面时
+/// 把派生值写进 `<meta name="csrf-token">`，JS 读它并放到请求头里。
+pub fn require_csrf(cookie : String, csrf : String) -> Bool {
+  if csrf == "" {
+    return false
+  }
   match parse_cookie(cookie, "yanxin_session") {
-    Some(token) => csrf != "" && csrf == token
+    Some(token) => csrf == token || csrf == csrf_for_session(token)
     None => false
   }
 }
@@ -367,10 +440,26 @@ pub async fn handle_api(
       set_cookie=Some(build_session_cookie(token)),
     )
   }
-  if !require_auth(app, cookie) {
+  // 向导状态查询不需要会话：首次启动时用户还没密码，但页面必须能知道
+  // 「当前缺哪一步」。这里只暴露布尔状态与步骤名，不含任何凭据。
+  //
+  // async 调用会带隐式 `Error`（取消等），而 `handle_api` 的错误类型是
+  // `ConsoleError`，所以这里就地收敛成 500，不向上抛。
+  if route == "wizard_state" {
+    let payload = handle_wizard_state(app) catch {
+      _ => json_error("wizard_state_failed")
+    }
+    return ApiResult::new(200, payload)
+  }
+  // 首次初始化：还没有管理员时，允许**未登录**提交「设置管理员密码」这一步。
+  // 否则第一次打开页面时既没密码可登、又进不去向导，直接死锁。
+  let bootstrap_admin = route == "wizard_submit" &&
+    body_string(body, "step") == "admin" &&
+    count_table(app.db, "admin_users") == 0
+  if !bootstrap_admin && !require_auth(app, cookie) {
     return ApiResult::new(401, json_error("unauthorized"))
   }
-  if method != "GET" && !require_csrf(cookie, csrf) {
+  if method != "GET" && !bootstrap_admin && !require_csrf(cookie, csrf) {
     return ApiResult::new(403, json_error("csrf_failed"))
   }
   match route {
@@ -400,55 +489,225 @@ pub async fn handle_api(
       }
       ApiResult::new(200, handle_memories_search(app, query_value))
     }
-    "logs_query" => ApiResult::new(200, handle_logs_query(app))
-    "plugins_list" => ApiResult::new(200, handle_plugins_list(app))
-    "providers_list" => ApiResult::new(200, json_ok(Json::array([])))
-    "files_list" => ApiResult::new(200, json_ok(Json::array([])))
+    "logs_query" => {
+      let payload = handle_logs_query(app) catch {
+        _ => json_error("logs_failed")
+      }
+      ApiResult::new(200, payload)
+    }
+    "plugins_list" => {
+      let payload = handle_plugins_list(app) catch {
+        _ => json_error("plugins_failed")
+      }
+      ApiResult::new(200, payload)
+    }
+    "models_list" => {
+      let items = list_model_options(app.data_dir) catch { _ => [] }
+      ApiResult::new(200, json_ok(Json::array(items)))
+    }
+    "providers_list" => {
+      let outcome = providers_action(app, "list", body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "providers_save" => {
+      let outcome = providers_action(app, "save", body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "providers_delete" => {
+      let outcome = providers_action(app, "delete", body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "providers_discover" => {
+      let outcome = providers_action(app, "discover", body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "files_list" => {
+      let outcome = browse_files(app, query_param(path, "path")) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "mcp_list" => {
+      let items = list_mcp_servers(app.data_dir) catch { _ => [] }
+      ApiResult::new(200, json_ok(Json::array(items)))
+    }
+    "mcp_save" => {
+      let outcome = save_mcp_server(
+        app.data_dir,
+        body_string(body, "name"),
+        body_string(body, "transport"),
+        body_string(body, "command"),
+        body_string(body, "args"),
+        body_string(body, "url"),
+        body_string(body, "headers"),
+        body_string(body, "risk"),
+        enabled_of(body),
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "mcp_delete" => {
+      let outcome = delete_mcp_server(app.data_dir, body_string(body, "name")) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "mcp_test" => {
+      let outcome = test_mcp_server(app.data_dir, body_string(body, "name")) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "a2a_list" => {
+      let items = list_a2a_agents(app.data_dir) catch { _ => [] }
+      ApiResult::new(200, json_ok(Json::array(items)))
+    }
+    "a2a_save" => {
+      let outcome = save_a2a_agent(
+        app.data_dir,
+        body_string(body, "name"),
+        body_string(body, "base_url"),
+        enabled_of(body),
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "a2a_delete" => {
+      let outcome = delete_a2a_agent(app.data_dir, body_string(body, "name")) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "a2a_test" => {
+      let outcome = test_a2a_agent(app.data_dir, body_string(body, "name")) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "a2a_token" => {
+      let token = ensure_a2a_token(app.data_dir) catch { _ => "" }
+      ApiResult::new(
+        200,
+        json_ok(Json::object({ "token": Json::string(token) })),
+      )
+    }
+    "files_read" => {
+      let outcome = files_action(app, "read", query_param(path, "path"), body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "files_write" => {
+      let outcome = files_action(app, "write", body_string(body, "path"), body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "files_mkdir" => {
+      let outcome = files_action(app, "mkdir", body_string(body, "path"), body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "files_delete" => {
+      let outcome = files_action(app, "delete", body_string(body, "path"), body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "tasks_create" => {
+      let outcome = create_task(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "tasks_cancel" => {
+      let outcome = cancel_task(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
     "tasks_list" => ApiResult::new(200, handle_tasks_list(app))
     "sessions_list" => ApiResult::new(200, handle_sessions_list(app))
     "session_messages" =>
       ApiResult::new(200, handle_session_messages(app, query_param(path, "id")))
     "system_info" => ApiResult::new(200, handle_system_info(app))
-    "wizard_state" => ApiResult::new(200, handle_wizard_state(app))
     "wizard_submit" => {
-      let username = body_string(body, "username")
-      let password = body_string(body, "password")
-      guard username != "" && password != "" else {
-        return ApiResult::new(400, json_error("missing_fields"))
+      let step = body_string(body, "step")
+      let result = wizard_submit(app.db, app.auth, app.data_dir, step, body) catch {
+        _ => WizardErr("wizard_failed")
       }
-      app.auth.set_admin(username, password) catch {
-        _ => return ApiResult::new(500, json_error("save_admin_failed"))
+      // 首次设完管理员密码后直接发一个会话，省掉"刚设完还要再登一次"。
+      if bootstrap_admin && step == "admin" && result.status() == 200 {
+        let username = body_string(body, "username")
+        let user = if username == "" { "admin" } else { username }
+        let token = app.auth.create_session(user) catch { _ => "" }
+        if token != "" {
+          return ApiResult::new(
+            200,
+            result.to_json(),
+            set_cookie=Some(build_session_cookie(token)),
+          )
+        }
       }
-      ApiResult::new(
-        200,
-        json_ok(Json::object({ "created": Json::boolean(true) })),
-      )
+      ApiResult::new(result.status(), result.to_json())
     }
     "agents_create" => {
-      let id = body_string(body, "id")
-      let name = body_string(body, "name")
-      let mode = body_string(body, "mode")
-      guard id != "" && name != "" else {
-        return ApiResult::new(400, json_error("missing_fields"))
-      }
-      let escaped_id = id.replace_all(old="'", new="''")
-      let escaped_name = name.replace_all(old="'", new="''")
-      app.db.exec(
-        "INSERT OR REPLACE INTO agents (id, name, persona_dir, created_at, updated_at) VALUES ('" +
-        escaped_id +
-        "', '" +
-        escaped_name +
-        "', '" +
-        (app.data_dir + "/agents/" + escaped_id) +
-        "', " +
-        @env.now().to_string() +
-        ", " +
-        @env.now().to_string() +
-        ")",
+      let outcome = create_agent(
+        app,
+        body_string(body, "id"),
+        body_string(body, "name"),
       ) catch {
-        _ => return ApiResult::new(500, json_error("save_agent_failed"))
+        _ => ConfigErr("internal_error")
       }
-      ApiResult::new(200, json_ok(Json::object({ "id": Json::string(id) })))
+      config_api_result(outcome)
+    }
+    "persona_read" => {
+      let outcome = read_persona(
+        app,
+        query_param(path, "agent_id"),
+        query_param(path, "file"),
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "persona_write" => {
+      let outcome = write_persona(
+        app,
+        body_string(body, "agent_id"),
+        body_string(body, "file"),
+        body_string(body, "content"),
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "agents_update" => {
+      let outcome = rename_agent(
+        app,
+        body_string(body, "id"),
+        body_string(body, "name"),
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "agents_delete" => {
+      let outcome = delete_agent(app, body_string(body, "id")) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
     }
     "accounts_save" => {
       let id = body_string(body, "id")

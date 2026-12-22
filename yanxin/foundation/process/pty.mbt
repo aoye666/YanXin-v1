@@ -4,11 +4,15 @@
 // （行编辑、信号、窗口尺寸、`isatty` 为 true 的程序行为）。
 // `moonbitlang/async@0.22.5` 只有 pipe + 进程 spawn，没有 PTY 概念，
 // 因此把 `posix_openpt` / `fork` / `TIOCSCTTY` / `exec` 下沉到 `pty.c`，
-// MoonBit 侧用公开的 `@raw_fd.RawFdStream` 做异步读写。
+// master 端读写也用 C 的非阻塞裸 IO（见下）。
 //
 // 已知偏差：
 //   - 子进程固定用 `/bin/sh -c <command>` 启动；结构化 argv 在 `tool-runtime` 再补。
 //   - 仅 Linux / macOS；Windows 的 ConPTY 留给第二里程碑。
+//
+// master 端读写直接用 C 的非阻塞 read(2)/write(2)（`pty_read_ffi`/`pty_write_ffi`），
+// 不走异步事件循环：PTY master 是字符设备，事件循环对它的调度不可靠，
+// 而终端是「轮询读 + 同步写」模型，非阻塞裸 IO 正好匹配（见 pty.c 注释）。
 
 ///|
 /// PTY 会话错误。
@@ -50,11 +54,22 @@ extern "C" fn pty_kill_ffi(pid : Int32, sig : Int32) -> Int32 = "yanxin_pty_kill
 extern "C" fn pty_close_ffi(master : Int32) -> Unit = "yanxin_pty_close"
 
 ///|
+#borrow(data)
+extern "C" fn pty_write_ffi(master : Int32, data : Bytes, len : Int32) -> Int32 = "yanxin_pty_write"
+
+///|
+#borrow(buf)
+extern "C" fn pty_read_ffi(
+  master : Int32,
+  buf : Bytes,
+  max_len : Int32,
+) -> Int32 = "yanxin_pty_read"
+
+///|
 /// 一个 PTY 会话：master 端（本进程）+ 子进程（shell）。
 pub struct PtySession {
   master : Int32
   pid : Int32
-  stream : @raw_fd.RawFdStream
 }
 
 ///|
@@ -71,10 +86,7 @@ pub async fn PtySession::spawn(command : String) -> PtySession raise PtyError {
   }
   let master = (packed & 0xFFFFFFFFL).to_int()
   let pid = (packed >> 32).to_int()
-  let stream = @raw_fd.RawFdStream::RawFdStream(master) catch {
-    _ => raise pty_error("包装 PTY master fd 失败")
-  }
-  { master, pid, stream, }
+  { master, pid, }
 }
 
 ///|
@@ -84,18 +96,28 @@ pub fn PtySession::pid(self : PtySession) -> Int32 {
 }
 
 ///|
-/// 向终端写入（等价于用户键入）。
-pub async fn PtySession::write(self : PtySession, data : Bytes) -> Unit {
-  self.stream.write(data)
+/// 向终端写入（等价于用户键入）。同步非阻塞写；失败抛 `PtyError`。
+pub async fn PtySession::write(
+  self : PtySession,
+  data : Bytes,
+) -> Unit raise PtyError {
+  let n = pty_write_ffi(self.master, data, data.length())
+  guard n >= 0 else { raise pty_error("写入终端失败（errno=\{-n}）") }
 }
 
 ///|
-/// 读一段输出；EOF 返回 `None`。
+/// 读一段输出；本轮无数据 / EOF 返回 `None`（非阻塞，供轮询）。
 pub async fn PtySession::read_some(
   self : PtySession,
   max_len~ : Int32 = 4096,
 ) -> Bytes? {
-  self.stream.read_some(max_len~)
+  let buf = Bytes::make(max_len, 0)
+  let n = pty_read_ffi(self.master, buf, max_len)
+  if n > 0 {
+    Some(buf[:n].to_owned())
+  } else {
+    None
+  }
 }
 
 ///|

@@ -190,6 +190,26 @@ pub fn MessageEvent::new(
 }
 
 ///|
+pub fn MessageEvent::id(self : MessageEvent) -> String {
+  self.id
+}
+
+///|
+pub fn MessageEvent::scene(self : MessageEvent) -> MessageScene {
+  self.scene
+}
+
+///|
+pub fn MessageEvent::sender(self : MessageEvent) -> Sender {
+  self.sender
+}
+
+///|
+pub fn MessageEvent::segments(self : MessageEvent) -> Array[MessageSegment] {
+  self.segments
+}
+
+///|
 pub fn MessageEvent::text(self : MessageEvent) -> String {
   let builder = StringBuilder()
   for segment in self.segments {

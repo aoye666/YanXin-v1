@@ -1,7 +1,6 @@
 import {
   "moonbitlang/async",
   "moonbitlang/async/process" @proc,
-  "moonbitlang/async/raw_fd",
   "moonbitlang/core/encoding/utf8",
 }
 
