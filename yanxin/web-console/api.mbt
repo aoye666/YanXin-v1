@@ -54,6 +54,61 @@ fn body_string(body : Json, key : String) -> String {
 }
 
 ///|
+/// 请求体里是否有这个字段（区分「传了空值」与「没传」）。
+fn body_has(body : Json, key : String) -> Bool {
+  match body {
+    Object(map) =>
+      match map.get(key) {
+        Some(_) => true
+        None => false
+      }
+    _ => false
+  }
+}
+
+///|
+/// 取请求体里的原始 JSON 字段。
+fn body_value(body : Json, key : String) -> Json? {
+  match body {
+    Object(map) => map.get(key)
+    _ => None
+  }
+}
+
+///|
+/// 纯数字字符串 → Int64（仅接受非负十进制，避免解析半截）。
+fn parse_id_text(text : String) -> Int64? {
+  let trimmed = text.trim()
+  guard trimmed != "" else { return None }
+  let mut value = 0L
+  let mut seen = false
+  for c in trimmed {
+    guard c >= '0' && c <= '9' else { return None }
+    value = value * 10L + (c.to_int() - '0'.to_int()).to_int64()
+    seen = true
+  }
+  if seen {
+    Some(value)
+  } else {
+    None
+  }
+}
+
+///|
+/// 请求体里的整数 id（JSON 数字或十进制字符串都接受）。
+fn body_int64(body : Json, key : String) -> Int64? {
+  match body {
+    Object(map) =>
+      match map.get(key) {
+        Some(Number(value, ..)) => Some(value.to_int64())
+        Some(String(text)) => parse_id_text(text)
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
 fn count_table(db : @storage.Db, table : String) -> Int32 {
   let value = db.query_int("SELECT COUNT(*) FROM " + table) catch { _ => None }
   match value {
@@ -150,9 +205,9 @@ fn handle_memories_search(app : ConsoleApp, query : String) -> Json {
   let escaped = query.replace_all(old="'", new="''")
   let rows = table_rows(
     app.db,
-    "SELECT id, kind, content, importance FROM memories WHERE deleted_at IS NULL AND content LIKE '%" +
+    "SELECT id, kind, content, importance, source, source_ref, visibility, created_at, updated_at FROM memories WHERE deleted_at IS NULL AND content LIKE '%" +
     escaped +
-    "%' ORDER BY id DESC LIMIT 50",
+    "%' ORDER BY id DESC LIMIT 100",
   )
   let items : Array[Json] = []
   for row in rows {
@@ -162,10 +217,424 @@ fn handle_memories_search(app : ConsoleApp, query : String) -> Json {
         "kind": Json::string(row.get_text(1)),
         "content": Json::string(row.get_text(2)),
         "importance": Json::number(row.get_int(3).to_double()),
+        "source": Json::string(row.get_text(4)),
+        "source_ref": Json::string(row.get_text(5)),
+        "visibility": Json::string(row.get_text(6)),
+        "created_at": Json::number(row.get_int(7).to_double()),
+        "updated_at": Json::number(row.get_int(8).to_double()),
       }),
     )
   }
   json_ok(Json::array(items))
+}
+
+///|
+/// 一条记忆的 JSON 视图（含来源字段，供编辑 / 溯源回读）。
+fn memory_item_json(item : @memory.MemoryItem) -> Json {
+  Json::object({
+    "id": Json::number(item.id().to_double()),
+    "bucket_id": Json::string(item.bucket_id()),
+    "kind": Json::string(item.kind().to_string()),
+    "content": Json::string(item.content()),
+    "source": Json::string(item.source()),
+    "source_ref": Json::string(item.source_ref()),
+    "importance": Json::number(item.importance().to_double()),
+    "visibility": Json::string(item.visibility().to_string()),
+    "created_at": Json::number(item.created_at().to_double()),
+    "updated_at": Json::number(item.updated_at().to_double()),
+  })
+}
+
+///|
+/// 记忆是否处于软删除状态（exists && deleted_at IS NOT NULL）。
+fn memory_is_deleted(app : ConsoleApp, id : Int64) -> Bool {
+  let count = app.db.query_int(
+    "SELECT COUNT(*) FROM memories WHERE id = " +
+    id.to_string() +
+    " AND deleted_at IS NOT NULL",
+  ) catch {
+    _ => None
+  }
+  match count {
+    Some(value) => value > 0L
+    None => false
+  }
+}
+
+///|
+/// `POST /api/memories`：控制台新建记忆。
+async fn memory_create(app : ConsoleApp, body : Json) -> ActionOutcome {
+  let content = body_string(body, "content").trim().to_owned()
+  guard content != "" else { return ActionErr("记忆内容不能为空") }
+  let agent_id = match body_string(body, "agent_id") {
+    "" => first_agent_id(app)
+    value => value
+  }
+  guard agent_id != "" else {
+    return ActionErr("缺少 agent_id（当前还没有 Agent）")
+  }
+  let scope_text = match body_string(body, "scope") {
+    "" => "agent"
+    value => value
+  }
+  let scope = @memory.Scope::from_string(scope_text) catch {
+    _ => return ActionErr("未知记忆范围：" + scope_text)
+  }
+  let scope_id = body_string(body, "scope_id")
+  if (scope is @memory.Group || scope is @memory.World) && scope_id == "" {
+    return ActionErr("group / world 记忆必须提供 scope_id")
+  }
+  let kind_text = match body_string(body, "kind") {
+    "" => "fact"
+    value => value
+  }
+  let kind = @memory.MemoryKind::from_string(kind_text) catch {
+    _ => return ActionErr("未知记忆类型：" + kind_text)
+  }
+  let visibility_text = match body_string(body, "visibility") {
+    "" => "private"
+    value => value
+  }
+  let visibility = @memory.Visibility::from_string(visibility_text) catch {
+    _ => return ActionErr("未知可见性：" + visibility_text)
+  }
+  let importance = match body_int64(body, "importance") {
+    Some(value) => value.to_int()
+    None => 50
+  }
+  let source = match body_string(body, "source") {
+    "" => "console"
+    value => value
+  }
+  let source_ref = body_string(body, "source_ref")
+  let bucket = @memory.Bucket::get_or_create(
+    app.db,
+    agent_id,
+    scope,
+    scope_id,
+  ) catch {
+    _ => return ActionErr("打开记忆桶失败")
+  }
+  let item = @memory.write_memory(
+    app.db,
+    bucket,
+    kind,
+    content,
+    source,
+    visibility,
+    importance~,
+    source_ref~,
+  ) catch {
+    _ => return ActionErr("写入记忆失败")
+  }
+  ActionOk(memory_item_json(item))
+}
+
+///|
+/// `PATCH /api/memories`：编辑内容 / 类型 / 重要度 / 可见性。
+///
+/// memory 包没有暴露 update 接口，这里直接改表并同步 FTS 与向量索引；
+/// 内容改了但 embedding 算不出来时删掉过期向量，避免召回命中旧内容。
+async fn memory_update(app : ConsoleApp, body : Json) -> ActionOutcome {
+  let id = match body_int64(body, "id") {
+    Some(value) => value
+    None => return ActionErr("缺少记忆 id")
+  }
+  let existing = @memory.get_memory(app.db, id) catch {
+    _ => return ActionErr("读取记忆失败")
+  }
+  let item = match existing {
+    Some(value) => value
+    None => return ActionErr("记忆不存在")
+  }
+  guard !memory_is_deleted(app, id) else { return ActionErr("记忆已删除") }
+  let content = if body_has(body, "content") {
+    body_string(body, "content").trim().to_owned()
+  } else {
+    item.content()
+  }
+  guard content != "" else { return ActionErr("记忆内容不能为空") }
+  let kind = if body_has(body, "kind") {
+    let text = body_string(body, "kind")
+    @memory.MemoryKind::from_string(text) catch {
+      _ => return ActionErr("未知记忆类型：" + text)
+    }
+  } else {
+    item.kind()
+  }
+  let importance = if body_has(body, "importance") {
+    match body_int64(body, "importance") {
+      Some(value) => value.to_int()
+      None => return ActionErr("importance 必须是整数")
+    }
+  } else {
+    item.importance()
+  }
+  guard importance >= 0 && importance <= 100 else {
+    return ActionErr("重要度必须在 0–100")
+  }
+  let visibility = if body_has(body, "visibility") {
+    let text = body_string(body, "visibility")
+    @memory.Visibility::from_string(text) catch {
+      _ => return ActionErr("未知可见性：" + text)
+    }
+  } else {
+    item.visibility()
+  }
+  let now = @env.now()
+  app.db.exec(
+    "UPDATE memories SET content = '" +
+    escape_sql(content) +
+    "', kind = '" +
+    kind.to_string() +
+    "', importance = " +
+    importance.to_string() +
+    ", visibility = '" +
+    visibility.to_string() +
+    "', updated_at = " +
+    now.to_string() +
+    " WHERE id = " +
+    id.to_string(),
+  ) catch {
+    _ => return ActionErr("编辑记忆失败")
+  }
+  if content != item.content() {
+    app.db.exec("DELETE FROM memories_fts WHERE memory_id = " + id.to_string()) catch {
+      _ => ()
+    }
+    app.db.exec(
+      "INSERT INTO memories_fts (content, memory_id) VALUES ('" +
+      escape_sql(content) +
+      "', " +
+      id.to_string() +
+      ")",
+    ) catch {
+      _ => ()
+    }
+    @memory.index_embedding(app.db, id, content) catch {
+      _ =>
+        app.db.exec(
+          "DELETE FROM memory_embeddings WHERE memory_id = " + id.to_string(),
+        ) catch {
+          _ => ()
+        }
+    }
+  }
+  let updated = @memory.get_memory(app.db, id) catch { _ => None }
+  match updated {
+    Some(value) => ActionOk(memory_item_json(value))
+    None => ActionErr("编辑后读取失败")
+  }
+}
+
+///|
+/// `DELETE /api/memories`：软删除一条记忆（保留审计可查）。
+fn memory_delete(app : ConsoleApp, body : Json) -> ActionOutcome {
+  let id = match body_int64(body, "id") {
+    Some(value) => value
+    None => return ActionErr("缺少记忆 id")
+  }
+  guard !memory_is_deleted(app, id) else { return ActionErr("记忆不存在或已删除") }
+  let found = @memory.get_memory(app.db, id) catch { _ => None }
+  match found {
+    Some(_) => ()
+    None => return ActionErr("记忆不存在")
+  }
+  @memory.soft_delete_memory(app.db, id) catch {
+    _ => return ActionErr("删除记忆失败")
+  }
+  ActionOk(
+    Json::object({
+      "id": Json::number(id.to_double()),
+      "deleted": Json::boolean(true),
+    }),
+  )
+}
+
+///|
+/// 记忆来源对应的导入批次（按 `source` 匹配，倒序）。
+fn memory_import_batches(
+  app : ConsoleApp,
+  source : String,
+) -> Array[Json] {
+  let rows = app.db.query_rows(
+    "SELECT id, source, imported_at, count, note FROM memory_imports WHERE source = '" +
+    escape_sql(source) +
+    "' ORDER BY imported_at DESC LIMIT 20",
+  ) catch {
+    _ => []
+  }
+  let batches : Array[Json] = []
+  for row in rows {
+    batches.push(
+      Json::object({
+        "id": Json::number(row.get_int(0).to_double()),
+        "source": Json::string(row.get_text(1)),
+        "imported_at": Json::number(row.get_int(2).to_double()),
+        "count": Json::number(row.get_int(3).to_double()),
+        "note": Json::string(row.get_text(4)),
+      }),
+    )
+  }
+  batches
+}
+
+///|
+/// `GET /api/memories/trace?id=`：一条记忆 + 软删除标记 + 关联导入批次。
+fn memory_trace(app : ConsoleApp, query : String) -> ActionOutcome {
+  let id = match parse_id_text(query) {
+    Some(value) => value
+    None => return ActionErr("缺少或非法的记忆 id")
+  }
+  let found = @memory.get_memory(app.db, id) catch {
+    _ => return ActionErr("读取记忆失败")
+  }
+  let item = match found {
+    Some(value) => value
+    None => return ActionErr("记忆不存在")
+  }
+  ActionOk(
+    Json::object({
+      "memory": memory_item_json(item),
+      "deleted": Json::boolean(memory_is_deleted(app, id)),
+      "imports": Json::array(memory_import_batches(app, item.source())),
+    }),
+  )
+}
+
+///|
+/// `GET /api/memories/imports`：导入批次列表（整理批次回滚用）。
+fn memory_imports(app : ConsoleApp) -> ActionOutcome {
+  let rows = app.db.query_rows(
+    "SELECT id, source, imported_at, count, note FROM memory_imports ORDER BY id ASC",
+  ) catch {
+    _ => return ActionErr("读取导入批次失败")
+  }
+  let items : Array[Json] = []
+  for row in rows {
+    items.push(
+      Json::object({
+        "id": Json::number(row.get_int(0).to_double()),
+        "source": Json::string(row.get_text(1)),
+        "imported_at": Json::number(row.get_int(2).to_double()),
+        "count": Json::number(row.get_int(3).to_double()),
+        "note": Json::string(row.get_text(4)),
+      }),
+    )
+  }
+  ActionOk(Json::array(items))
+}
+
+///|
+/// `POST /api/memories/rollback`：回滚一个导入批次。
+///
+/// 现有 schema 里记忆行没有 batch_id，只有 `source` 与 `created_at`；
+/// 批次按 `source + 时间窗口（上一同源批次之后、本批次 imported_at 之前）`
+/// 界定。窗口内的记忆软删除并移除 FTS 索引；批次记录保留并写入回滚标记。
+async fn memory_rollback(app : ConsoleApp, body : Json) -> ActionOutcome {
+  let batch_id = match body_int64(body, "id") {
+    Some(value) => value
+    None => 0L
+  }
+  let source = body_string(body, "source")
+  let row = if batch_id > 0L {
+    app.db.query_row(
+      "SELECT id, source, imported_at, count, note FROM memory_imports WHERE id = " +
+      batch_id.to_string(),
+    ) catch {
+      _ => None
+    }
+  } else if source != "" {
+    app.db.query_row(
+      "SELECT id, source, imported_at, count, note FROM memory_imports WHERE source = '" +
+      escape_sql(source) +
+      "' ORDER BY id DESC LIMIT 1",
+    ) catch {
+      _ => None
+    }
+  } else {
+    None
+  }
+  let batch = match row {
+    Some(value) => value
+    None => {
+      if batch_id > 0L {
+        return ActionErr("导入批次不存在")
+      }
+      return ActionErr("rollback 需要批次 id 或 source")
+    }
+  }
+  let actual_id = batch.get_int(0)
+  let actual_source = batch.get_text(1)
+  let imported_at = batch.get_int(2)
+  let note = batch.get_text(4)
+  let previous = app.db.query_int(
+    "SELECT COALESCE(MAX(imported_at), 0) FROM memory_imports WHERE source = '" +
+    escape_sql(actual_source) +
+    "' AND imported_at < " +
+    imported_at.to_string(),
+  ) catch {
+    _ => Some(0L)
+  }
+  let start = match previous {
+    Some(value) => value
+    None => 0L
+  }
+  let condition = "source = '" +
+    escape_sql(actual_source) +
+    "' AND created_at > " +
+    start.to_string() +
+    " AND created_at <= " +
+    imported_at.to_string() +
+    " AND deleted_at IS NULL"
+  let count = app.db.query_int(
+    "SELECT COUNT(*) FROM memories WHERE " + condition,
+  ) catch {
+    _ => return ActionErr("统计批次记忆失败")
+  }
+  let deleted_count = match count {
+    Some(value) => value.to_int()
+    None => 0
+  }
+  let now = @env.now()
+  app.db.exec(
+    "DELETE FROM memories_fts WHERE memory_id IN (SELECT id FROM memories WHERE " +
+    condition +
+    ")",
+  ) catch {
+    _ => ()
+  }
+  app.db.exec(
+    "UPDATE memories SET deleted_at = " +
+    now.to_string() +
+    ", updated_at = " +
+    now.to_string() +
+    " WHERE " +
+    condition,
+  ) catch {
+    _ => return ActionErr("回滚记忆失败")
+  }
+  let rolled_note = if note == "" {
+    "rolled_back@" + now.to_string()
+  } else {
+    note + " rolled_back@" + now.to_string()
+  }
+  app.db.exec(
+    "UPDATE memory_imports SET note = '" +
+    escape_sql(rolled_note) +
+    "' WHERE id = " +
+    actual_id.to_string(),
+  ) catch {
+    _ => ()
+  }
+  ActionOk(
+    Json::object({
+      "batch_id": Json::number(actual_id.to_double()),
+      "source": Json::string(actual_source),
+      "deleted_count": Json::number(deleted_count.to_double()),
+      "rolled_back_at": Json::number(now.to_double()),
+    }),
+  )
 }
 
 ///|
@@ -181,7 +650,30 @@ async fn handle_logs_query(app : ConsoleApp) -> Json {
 /// 而不是查 `plugins` 表——表只在走 plugin-system 注册流程时才有数据。
 async fn handle_plugins_list(app : ConsoleApp) -> Json {
   let items = list_installed_plugins(app.data_dir)
-  json_ok(Json::array(items))
+  let registry = @plugin-system.list_plugins(app.db) catch { _ => [] }
+  let statuses : Map[String, String] = Map([])
+  for record in registry {
+    statuses[record.manifest().id()] = record.status().to_string()
+  }
+  let merged : Array[Json] = []
+  for item in items {
+    match item {
+      Object(fields) => {
+        let id = match fields.get("id") {
+          Some(String(text)) => text
+          _ => ""
+        }
+        let status = match statuses.get(id) {
+          Some(value) => value
+          None => "inactive"
+        }
+        fields["status"] = Json::string(status)
+        merged.push(Json::object(fields))
+      }
+      _ => merged.push(item)
+    }
+  }
+  json_ok(Json::array(merged))
 }
 
 ///|
@@ -401,11 +893,33 @@ pub fn require_csrf(cookie : String, csrf : String) -> Bool {
 }
 
 ///|
-/// 统一 API 入口（纯函数，便于测试）。
+/// 统一 API 入口：写操作在返回前落一条审计日志。
 ///
 /// `cookie` 是原始 `Cookie` 头；`csrf` 是 `X-CSRF-Token`；
-/// `ip` 用于登录限流。
+/// `ip` 用于登录限流与审计。
 pub async fn handle_api(
+  app : ConsoleApp,
+  method : String,
+  path : String,
+  body : Json,
+  cookie~ : String = "",
+  csrf~ : String = "",
+  ip~ : String = "127.0.0.1",
+) -> ApiResult raise ConsoleError {
+  let result = dispatch_api(app, method, path, body, cookie~, csrf~, ip~)
+  if method != "GET" {
+    let event = console_audit_event(method, path, body, result.status, ip)
+    append_console_audit(app, event) catch {
+      _ => ()
+    }
+  }
+  result
+}
+
+///|
+/// 实际路由分派。登录失败、认证失败等提前返回的写请求也会被外层
+/// `handle_api` 记进审计（包括 401 / 403）。
+async fn dispatch_api(
   app : ConsoleApp,
   method : String,
   path : String,
@@ -478,16 +992,43 @@ pub async fn handle_api(
     "agents_list" => ApiResult::new(200, handle_agents_list(app))
     "accounts_list" => ApiResult::new(200, handle_accounts_list(app))
     "jobs_list" => ApiResult::new(200, handle_jobs_list(app))
-    "memories_search" => {
-      let query = match path.find("?") {
-        Some(index) => path[index + 1:].to_owned()
-        None => ""
+    "memories_search" =>
+      ApiResult::new(200, handle_memories_search(app, query_param(path, "query")))
+    "memories_create" => {
+      let outcome = memory_create(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
       }
-      let query_value = match query.find("query=") {
-        Some(index) => query[index + 6:].to_owned()
-        None => ""
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_update" => {
+      let outcome = memory_update(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
       }
-      ApiResult::new(200, handle_memories_search(app, query_value))
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_delete" => {
+      let outcome = memory_delete(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_trace" => {
+      let outcome = memory_trace(app, query_param(path, "id")) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_imports" => {
+      let outcome = memory_imports(app) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_rollback" => {
+      let outcome = memory_rollback(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
     }
     "logs_query" => {
       let payload = handle_logs_query(app) catch {
@@ -500,6 +1041,38 @@ pub async fn handle_api(
         _ => json_error("plugins_failed")
       }
       ApiResult::new(200, payload)
+    }
+    "plugins_install" => {
+      let id = body_string(body, "id")
+      let source = match body_string(body, "source") {
+        "" => body_string(body, "path")
+        value => value
+      }
+      let outcome = install_plugin(app, id, source) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
+    }
+    "plugins_update" => {
+      let id = body_string(body, "id")
+      guard id != "" else {
+        return ApiResult::new(400, json_error("缺少插件 id"))
+      }
+      let enabled_opt = if body_has(body, "enabled") {
+        Some(body_bool(body, "enabled"))
+      } else {
+        None
+      }
+      let config_opt = body_value(body, "config")
+      let outcome = update_plugin(
+        app,
+        id,
+        enabled=enabled_opt,
+        config=config_opt,
+      ) catch {
+        _ => ConfigErr("internal_error")
+      }
+      config_api_result(outcome)
     }
     "models_list" => {
       let items = list_model_options(app.data_dir) catch { _ => [] }

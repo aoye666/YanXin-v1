@@ -2,12 +2,17 @@
 package "aoye/yanxin/foundation/ipc"
 
 import {
+  "aoye/yanxin/foundation/audit",
   "moonbitlang/async/raw_fd",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const CANCEL_METHOD : String = "cancel"
+
 pub const MAX_MESSAGE_BYTES : Int32 = 8_388_608
+
+pub const MAX_QUEUE_LENGTH : Int32 = 1000
 
 pub const MAX_SOCKET_PATH_BYTES : Int32 = 108
 
@@ -38,12 +43,20 @@ pub(all) suberror UdsError {
 
 // Types and methods
 pub struct IpcClient {
-  conn : UdsConn
+  path : String
+  mut conn : UdsConn?
+  mut closed : Bool
+  mut reconnects : Int32
 }
+pub async fn IpcClient::cancel(Self, Int32) -> Unit raise IpcError
 pub fn IpcClient::close(Self) -> Unit
 pub async fn IpcClient::connect(String) -> Self raise IpcError
+pub fn IpcClient::disconnect(Self) -> Unit
+pub fn IpcClient::is_connected(Self) -> Bool
 pub async fn IpcClient::next_event(Self, timeout_ms? : Int32) -> (String, @json.Json)?
-pub async fn IpcClient::request(Self, Int32, String, @json.Json, timeout_ms? : Int32) -> @json.Json
+pub async fn IpcClient::reconnect(Self) -> Unit raise IpcError
+pub fn IpcClient::reconnect_count(Self) -> Int32
+pub async fn IpcClient::request(Self, Int32, String, @json.Json, timeout_ms? : Int32, auto_reconnect? : Bool) -> @json.Json
 
 pub struct IpcConn {
   conn : UdsConn
@@ -52,14 +65,19 @@ pub struct IpcConn {
 pub struct IpcServer {
   server : UdsServer
   conns : Array[IpcConn]
+  queue_limit : Int32
+  audit : @audit.AuditLog?
 }
-pub async fn IpcServer::broadcast(Self, String, @json.Json) -> Unit
+pub async fn IpcServer::broadcast(Self, String, @json.Json) -> Unit noraise
 pub fn IpcServer::close(Self) -> Unit
 pub fn IpcServer::connection_count(Self) -> Int32
+pub fn IpcServer::queue_limit(Self) -> Int32
 pub async fn IpcServer::serve_forever(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub async fn IpcServer::serve_forever_async(Self, async (String, @json.Json) -> @json.Json noraise) -> Unit raise IpcError
 pub async fn IpcServer::serve_once(Self, (String, @json.Json) -> @json.Json) -> Unit raise IpcError
+pub async fn IpcServer::serve_once_async(Self, async (String, @json.Json) -> @json.Json noraise) -> Unit raise IpcError
 pub fn IpcServer::socket_path(Self) -> String
-pub fn IpcServer::start(String) -> Self raise IpcError
+pub fn IpcServer::start(String, queue_limit? : Int32, audit_path? : String) -> Self raise IpcError
 
 pub(all) enum Message {
   Request(id~ : Int32, method_name~ : String, params~ : @json.Json)

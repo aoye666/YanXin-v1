@@ -1,6 +1,6 @@
 ///|
 async fn temp_workspace(tag : String) -> String {
-  let dir = "/tmp/yanxin-tool-\{tag}-\{@env.now()}"
+  let dir = "/tmp/yanxin-tools-\{tag}-\{@env.now()}"
   @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
     _ => fail("创建临时工作区失败")
   }
@@ -91,7 +91,7 @@ async test "内置 shell 工具：执行并捕获 stdout" {
 
 ///|
 async test "委派工具：memory_write / memory_recall" {
-  let path = "/tmp/yanxin-tool-mem-\{@env.now()}.db"
+  let path = "/tmp/yanxin-tools-mem-\{@env.now()}.db"
   let db = @storage.Db::open(path) catch { _ => fail("打开数据库失败") }
   @storage.migrate(db, [@memory.memory_migration()]) catch {
     _ => fail("迁移失败")
@@ -130,7 +130,7 @@ async test "委派工具：memory_write / memory_recall" {
 
 ///|
 async test "委派工具：schedule_add 落库" {
-  let path = "/tmp/yanxin-tool-sched-\{@env.now()}.db"
+  let path = "/tmp/yanxin-tools-sched-\{@env.now()}.db"
   let db = @storage.Db::open(path) catch { _ => fail("打开数据库失败") }
   @storage.migrate(db, [@scheduler.scheduler_migration()]) catch {
     _ => fail("迁移失败")
@@ -165,4 +165,90 @@ test "plugin：PluginToolSpec 默认值" {
   assert_eq(spec.name, "echo")
   assert_eq(spec.risk.to_string(), "write")
   assert_eq(spec.parameters, "{}")
+}
+
+///|
+test "timeout：参数缺省 30s、可覆盖、非正数回落" {
+  let empty = Json::object({})
+  assert_eq(@tool-runtime.arg_timeout_ms(empty), 30_000)
+  let custom = Json::object({ "timeout_ms": Json::number(1500) })
+  assert_eq(@tool-runtime.arg_timeout_ms(custom), 1500)
+  let zero = Json::object({ "timeout_ms": Json::number(0) })
+  assert_eq(@tool-runtime.arg_timeout_ms(zero), 30_000)
+}
+
+///|
+async test "timeout：fs / memory / schedule / terminal 的 schema 都带 timeout_ms" {
+  let dir = temp_workspace("timeout-schema")
+  let sandbox = @tool-runtime.Sandbox::new(dir) catch {
+    _ => fail("建沙箱失败")
+  }
+  let db_path = "/tmp/yanxin-tools-timeout-\{@env.now()}.db"
+  let db = @storage.Db::open(db_path) catch { _ => fail("打开数据库失败") }
+  @storage.migrate(db, [
+    @memory.memory_migration(),
+    @scheduler.scheduler_migration(),
+  ]) catch {
+    _ => fail("迁移失败")
+  }
+  let bucket = @memory.Bucket::get_or_create(db, "agent1", @memory.Agent, "") catch {
+    _ => fail("创建桶失败")
+  }
+  let scheduler = @scheduler.Scheduler::new(db)
+  let manager = @tool-runtime.TerminalManager::new()
+  let registry = @tool-runtime.ToolRegistry::new()
+  @tool-runtime.register_fs_tools(registry, sandbox)
+  @tool-runtime.register_memory_tools(registry, db, bucket, @memory.Direct)
+  @tool-runtime.register_schedule_tools(registry, scheduler)
+  @tool-runtime.register_terminal_tools(registry, manager)
+  let names = [
+    "read_file", "write_file", "list_dir", "search", "memory_recall", "memory_write",
+    "schedule_add", "terminal_spawn", "terminal_write", "terminal_read",
+    "terminal_kill",
+  ]
+  for name in names {
+    match registry.get(name) {
+      Some(tool) =>
+        assert_true(tool.parameters().contains("timeout_ms"))
+      None => fail("缺少工具：\{name}")
+    }
+  }
+  db.close()
+  @fs.remove(db_path) catch {
+    _ => ()
+  }
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
+async test "timeout：shell 工具超时返回错误" {
+  let dir = temp_workspace("shell-timeout")
+  let sandbox = @tool-runtime.Sandbox::new(dir) catch {
+    _ => fail("建沙箱失败")
+  }
+  let registry = @tool-runtime.ToolRegistry::new()
+  @tool-runtime.register_shell_tools(registry, sandbox)
+  let shell = match registry.get("shell") {
+    Some(tool) => tool
+    None => fail("缺少 shell")
+  }
+  let outcome = try {
+    let _ = shell.call(
+      Json::object({
+        "cmd": Json::string("sleep 5"),
+        "timeout_ms": Json::number(50),
+      }),
+    ) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
 }

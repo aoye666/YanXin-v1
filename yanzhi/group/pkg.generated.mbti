@@ -8,6 +8,10 @@ import {
 // Values
 pub fn allow(ModerationState, ModerationConfig, String, String, String, Double) -> Bool
 
+pub fn build_manifest() -> @json.Json
+
+pub fn in_dnd(ModerationConfig, Double) -> Bool
+
 pub fn record_reply(ModerationState, String, String, String, Double) -> Unit
 
 pub fn reset_hourly(ModerationState, String) -> Unit
@@ -40,8 +44,10 @@ pub struct ModerationConfig {
   hourly_limit : Int32
   whitelist : Array[String]
   blocklist : Array[String]
+  dnd_start_minute : Int32
+  dnd_end_minute : Int32
 }
-pub fn ModerationConfig::new(cooldown_ms? : Double, hourly_limit? : Int32, whitelist? : Array[String], blocklist? : Array[String]) -> Self
+pub fn ModerationConfig::new(cooldown_ms? : Double, hourly_limit? : Int32, whitelist? : Array[String], blocklist? : Array[String], dnd_start_minute? : Int32, dnd_end_minute? : Int32) -> Self
 
 pub struct ModerationState {
   last_reply_ms : Map[String, Double]

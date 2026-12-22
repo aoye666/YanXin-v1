@@ -15,7 +15,7 @@ pub fn register_http_tools(registry : ToolRegistry) -> Unit {
         guard url.has_prefix("http://") || url.has_prefix("https://") else {
           raise tool_error("只支持 http/https URL：\{url}")
         }
-        let timeout_ms = arg_int(args, "timeout_ms", default=30_000)
+        let timeout_ms = arg_timeout_ms(args)
         let headers : Map[@http.CaseInsensitiveString, String] = Map([])
         match args {
           Object(map) =>

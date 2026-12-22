@@ -89,9 +89,9 @@ pub async fn list_models(
   guard base_url != "" else {
     raise LlmError::BadRequest(message="base_url 不能为空")
   }
-  let proto = Protocol::parse(protocol)
-  let url = models_endpoint(proto, base_url)
-  let headers = models_auth_headers(proto, api_key)
+  let adapter = adapter_for(Protocol::parse(protocol))
+  let url = adapter.models_endpoint(base_url)
+  let headers = adapter.models_auth_headers(api_key)
   let outcome = http_get_models(url, headers, timeout_ms) catch {
     _ =>
       ModelsOutcome::ModelsFailed(
@@ -117,5 +117,5 @@ pub async fn list_models(
         retryable=false,
       )
   }
-  parse_models_reply(proto, parsed)
+  adapter.parse_models_reply(parsed)
 }

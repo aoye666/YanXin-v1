@@ -77,7 +77,7 @@ pub fn Tool::risk(self : Tool) -> Risk {
 /// 执行工具；参数校验交给 handler 自己（不同工具 schema 不同）。
 pub async fn Tool::call(self : Tool, args : Json) -> Json raise ToolError {
   (self.handler)(args) catch {
-    _ => raise tool_error("工具执行失败：\\{self.name}")
+    _ => raise tool_error("工具执行失败：\{self.name}")
   }
 }
 
@@ -104,6 +104,23 @@ pub fn arg_int(args : Json, key : String, default~ : Int32 = 0) -> Int32 {
         _ => default
       }
     _ => default
+  }
+}
+
+///|
+/// 取工具参数里的 `timeout_ms`（毫秒）；缺省或非正数回落 30s。
+///
+/// 所有内置工具共用这一条约定，与 `shell` / `http_get` 对齐。
+pub fn arg_timeout_ms(args : Json) -> Int32 {
+  let value = arg_int(
+    args,
+    "timeout_ms",
+    default=DEFAULT_TOOL_TIMEOUT_MS,
+  )
+  if value <= 0 {
+    DEFAULT_TOOL_TIMEOUT_MS
+  } else {
+    value
   }
 }
 

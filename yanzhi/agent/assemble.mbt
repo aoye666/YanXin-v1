@@ -104,16 +104,12 @@ pub async fn install(
       _ => ()
     }
     let marker = plugin_dir + "/manifest.json"
-    write_file_guarded(
-      marker,
-      Json::object({
-        "id": Json::string(plugin.id),
-        "enabled": Json::boolean(plugin.enabled),
-        "package": Json::string(manifest.id),
-      }).stringify(),
-      force,
-      report,
+    let marker_content = stamp_manifest(
+      plugin_manifest(plugin.id),
+      plugin.enabled,
+      manifest.id,
     )
+    write_file_guarded(marker, marker_content.stringify(), force, report)
   }
   // config.yml：追加渠道骨架，不覆盖已有内容
   let config_path = data_dir + "/config.yml"
@@ -145,5 +141,40 @@ pub async fn install(
     }
     report.created.push(config_path)
   }
+  // Agent 记录：写进研心数据库（`<data_dir>/data/yanxin.db` 的 `agents` 表）。
+  // 只写 persona 文件不写库，控制台的 Agent 列表看不到研志。
+  let data_db_dir = data_dir + "/data"
+  @fs.mkdir(data_db_dir, recursive=true, allow_exist=true) catch {
+    _ => raise package_error("创建数据目录失败：\{data_db_dir}")
+  }
+  let db_path = data_db_dir + "/yanxin.db"
+  let db = @storage.Db::open(db_path) catch {
+    _ => raise package_error("打开研心数据库失败：\{db_path}")
+  }
+  @storage.migrate(db, [
+    @agent-engine.agent_engine_migration(),
+    @agent-engine.agent_engine_reasoning_migration(),
+  ]) catch {
+    _ => {
+      db.close()
+      raise package_error("研心数据库迁移失败：\{db_path}")
+    }
+  }
+  let _ = @agent-engine.Agent::create(
+    db,
+    data_dir,
+    manifest.id,
+    manifest.name,
+  ) catch {
+    @agent-engine.AgentError::AgentError(message~) => {
+      db.close()
+      raise package_error("写入 Agent 记录失败：" + message)
+    }
+    _ => {
+      db.close()
+      raise package_error("写入 Agent 记录失败")
+    }
+  }
+  db.close()
   report
 }

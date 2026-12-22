@@ -46,39 +46,88 @@ pub async fn embeddings_once(
 }
 
 ///|
-/// 带路由的 embeddings 调用。
+/// 带路由的 embeddings 调用，带归属：
+/// 成功返回 (上游响应, 实际命中的 provider 名, 上游模型名)；
+/// 失败抛 `RouteFailure`（含最后一次尝试的 provider / 模型）。
+pub async fn embeddings_with_route_ex(
+  config : GatewayConfig,
+  key_lookup : (String) -> String,
+  alias_name : String,
+  input : Json,
+) -> (Json, String, String) raise RouteFailure {
+  let route = resolve_route(config, alias_name) catch {
+    _ =>
+      raise RouteFailure::RouteFailure(
+        error=LlmError::NoAdapter(model=alias_name),
+        provider="",
+        model=alias_name,
+      )
+  }
+  let attempts = attempt_limit(config)
+  let mut last : RouteFailure? = None
+  for candidate in route.candidates {
+    let (provider_name, model) = candidate
+    let provider = find_provider(config, provider_name) catch { _ => continue }
+    let key = key_lookup(provider.key_ref)
+    if key == "" {
+      last = Some(
+        RouteFailure::RouteFailure(
+          error=missing_key_error(provider.key_ref),
+          provider=provider_name,
+          model~,
+        ),
+      )
+      continue
+    }
+    for attempt = 0; attempt < attempts; attempt = attempt + 1 {
+      wait_provider_rate_limit(config, provider_name)
+      let outcome = embeddings_once(
+        provider.base_url,
+        key,
+        model,
+        input,
+        timeout_ms=config.governance.timeout_ms,
+      ) catch {
+        error => {
+          last = Some(
+            RouteFailure::RouteFailure(error~, provider=provider_name, model~),
+          )
+          if LlmError::retryable(error) && attempt + 1 < attempts {
+            @async.sleep(backoff_ms(config.governance.retry_base_ms, attempt))
+            continue
+          } else {
+            break
+          }
+        }
+      }
+      return (outcome, provider_name, model)
+    }
+  }
+  match last {
+    Some(failure) => raise failure
+    None =>
+      raise RouteFailure::RouteFailure(
+        error=LlmError::NoAdapter(model=alias_name),
+        provider="",
+        model=alias_name,
+      )
+  }
+}
+
+///|
+/// 带路由的 embeddings 调用。`embeddings_with_route_ex` 的薄封装，丢掉归属信息。
 pub async fn embeddings_with_route(
   config : GatewayConfig,
   key_lookup : (String) -> String,
   alias_name : String,
   input : Json,
 ) -> Json raise LlmError {
-  let route = resolve_route(config, alias_name) catch {
-    _ => raise LlmError::NoAdapter(model=alias_name)
+  let (payload, _, _) = embeddings_with_route_ex(
+    config, key_lookup, alias_name, input,
+  ) catch {
+    RouteFailure(error~, ..) => raise error
   }
-  let mut last_error : LlmError? = None
-  for candidate in route.candidates {
-    let (provider_name, model) = candidate
-    let provider = find_provider(config, provider_name) catch { _ => continue }
-    let key = key_lookup(provider.key_ref)
-    let outcome = embeddings_once(
-      provider.base_url,
-      key,
-      model,
-      input,
-      timeout_ms=config.governance.timeout_ms,
-    ) catch {
-      error => {
-        last_error = Some(error)
-        continue
-      }
-    }
-    return outcome
-  }
-  match last_error {
-    Some(error) => raise error
-    None => raise LlmError::NoAdapter(model=alias_name)
-  }
+  payload
 }
 
 ///|

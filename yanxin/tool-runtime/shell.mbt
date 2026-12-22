@@ -14,7 +14,7 @@ pub fn register_shell_tools(registry : ToolRegistry, sandbox : Sandbox) -> Unit 
         guard cmd != "" else { raise tool_error("cmd 不能为空") }
         let cwd = arg_string(args, "cwd", default=".")
         let resolved_cwd = sandbox.resolve(cwd) catch { e => raise e }
-        let timeout_ms = arg_int(args, "timeout_ms", default=30_000)
+        let timeout_ms = arg_timeout_ms(args)
         let outcome : Json? = @async.with_timeout_opt(timeout_ms, () => {
           let collected = @proc.collect_output(
             "/bin/sh",

@@ -88,6 +88,11 @@ async test "chat：配置 provider 后跑通一次对话（假上游）" {
   @fs.write_file(dir + "/config.yml", @utf8.encode(config_text)) catch {
     _ => fail("写配置失败")
   }
+  // L10 起：空 key 不再发上游请求，假上游测试也要在 vault 里放一个 key。
+  let stored = @web-console.store_api_key(dir, "fake", "test-key") catch {
+    _ => false
+  }
+  assert_true(stored)
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => fake_chat_upstream(port))
     @async.sleep(80)

@@ -3,12 +3,15 @@ package "aoye/yanxin/scheduler"
 
 import {
   "aoye/yanxin/foundation/storage",
+  "moonbitlang/async",
 }
 
 // Values
 pub fn local_parts(Double, Int32) -> (Int64, Int64, Int64, Int64, Int64, Int64)
 
 pub fn scheduler_migration() -> @storage.Migration
+
+pub fn scheduler_runs_migration() -> @storage.Migration
 
 // Errors
 pub(all) suberror CronError {
@@ -66,6 +69,13 @@ pub fn Job::payload(Self) -> String
 pub fn Job::spec(Self) -> String
 pub fn Job::window_json(Self) -> String
 
+pub(all) enum JobEvent {
+  Fired(job~ : Job, at_ms~ : Double)
+  Skipped(job~ : Job, at_ms~ : Double)
+  Failed(job~ : Job, at_ms~ : Double, message~ : String)
+  LoadFailed(message~ : String)
+}
+
 pub(all) enum JobKind {
   Cron
   Interval
@@ -74,15 +84,42 @@ pub(all) enum JobKind {
 pub fn JobKind::from_string(String) -> Self raise JobError
 pub fn JobKind::to_string(Self) -> String
 
+pub struct JobRun {
+  id : Int64
+  job_id : String
+  status : RunStatus
+  at_ms : Double
+  detail : String
+}
+pub fn JobRun::at_ms(Self) -> Double
+pub fn JobRun::detail(Self) -> String
+pub fn JobRun::id(Self) -> Int64
+pub fn JobRun::job_id(Self) -> String
+pub fn JobRun::status(Self) -> RunStatus
+
+pub(all) enum RunStatus {
+  Fired
+  Skipped
+  Failed
+}
+pub fn RunStatus::from_string(String) -> Self
+pub fn RunStatus::to_string(Self) -> String
+
 pub struct Scheduler {
   db : @storage.Db
   tz_offset_minutes : Int32
 }
 pub fn Scheduler::delete(Self, String) -> Unit raise JobError
+pub fn Scheduler::ensure_schema(Self) -> Unit raise JobError
 pub fn Scheduler::load(Self) -> Array[Job] raise JobError
 pub fn Scheduler::new(@storage.Db, tz_offset_minutes? : Int32) -> Self
-pub async fn Scheduler::run(Self, (Job) -> Unit, poll_interval_ms? : Int32) -> Unit
+pub fn Scheduler::prune_runs(Self, keep? : Int32) -> Int32 raise JobError
+pub fn Scheduler::record_run(Self, String, RunStatus, Double, detail? : String) -> Unit raise JobError
+pub async fn Scheduler::run(Self, async (Job) -> Unit, poll_interval_ms? : Int32, fire_timeout_ms? : Int32, stop? : () -> Bool, on_event? : (JobEvent) -> Unit) -> Unit
+pub fn Scheduler::runs(Self, job_id? : String, limit? : Int32) -> Array[JobRun] raise JobError
 pub fn Scheduler::save(Self, Job) -> Unit raise JobError
+pub fn[G] Scheduler::spawn(Self, @async.TaskGroup[G], async (Job) -> Unit, poll_interval_ms? : Int32, fire_timeout_ms? : Int32, stop? : () -> Bool, on_event? : (JobEvent) -> Unit) -> @async.Task[Unit]
+pub async fn Scheduler::tick(Self, Double, async (Job) -> Unit, fire_timeout_ms? : Int32, on_event? : (JobEvent) -> Unit) -> Unit
 pub fn Scheduler::tz_offset_minutes(Self) -> Int32
 
 pub struct Window {
@@ -97,5 +134,6 @@ pub fn Window::parse(String) -> Self raise WindowError
 pub fn Window::start_minutes(Self) -> Int32
 
 // Type aliases
+pub type FireHandler = async (Job) -> Unit
 
 // Traits

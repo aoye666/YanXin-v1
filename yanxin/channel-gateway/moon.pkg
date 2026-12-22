@@ -1,4 +1,5 @@
 import {
+  "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/ipc",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",

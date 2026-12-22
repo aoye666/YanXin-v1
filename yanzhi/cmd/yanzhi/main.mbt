@@ -5,7 +5,7 @@ fn print_help() -> Unit {
   println("Usage: yanzhi <command> [options]")
   println("")
   println("Commands:")
-  println("  install   安装研志到研心数据目录")
+  println("  install   安装研志到研心数据目录（--data-dir / --yanxin-version / --force / --dry-run）")
   println("  verify    验收安装产物")
   println("  version   输出版本信息")
   println("  --help    显示帮助")
@@ -47,10 +47,25 @@ fn data_dir(args : Array[String]) -> String {
 }
 
 ///|
+/// 要校验的研心版本：`--yanxin-version` > `YANXIN_VERSION` 环境变量 > 0.1.0。
+///
+/// 包清单的 `requires.yanxin` 拿它来比较；不再把版本写死在校验调用里。
+fn yanxin_version(args : Array[String]) -> String {
+  match arg_value(args, "--yanxin-version") {
+    Some(value) => value
+    None =>
+      match @env.get_env_var("YANXIN_VERSION") {
+        Some(value) => if value == "" { "0.1.0" } else { value }
+        None => "0.1.0"
+      }
+  }
+}
+
+///|
 async fn command_install(args : Array[String]) -> Unit {
   let target = data_dir(args)
   let manifest = @agent.builtin_manifest()
-  @agent.validate_manifest(manifest, "0.1.0") catch {
+  @agent.validate_manifest(manifest, yanxin_version(args)) catch {
     @agent.PackageError(message~) => {
       println("清单校验失败：" + message)
       @env.exit(1)

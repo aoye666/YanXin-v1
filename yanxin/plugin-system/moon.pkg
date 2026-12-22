@@ -1,7 +1,9 @@
 import {
   "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue" @aqueue,
   "moonbitlang/async/fs",
   "moonbitlang/async/process" @proc,
   "moonbitlang/core/encoding/utf8",

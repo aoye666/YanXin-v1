@@ -1,6 +1,6 @@
 ///|
 async fn temp_dir(tag : String) -> String {
-  let dir = "/tmp/yanzhi-install-\{tag}-\{@env.now()}"
+  let dir = "/tmp/yanxin-yanzhi-install-\{tag}-\{@env.now()}"
   @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
     _ => ()
   }
@@ -135,4 +135,107 @@ async test "verify：缺文件时报出具体原因" {
     }
   }
   assert_true(found)
+}
+
+///|
+async test "assemble：插件 manifest 可通过 plugin-system 校验" {
+  let dir = temp_dir("manifest")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  for plugin in manifest.plugins {
+    let marker = dir + "/" + plugin.path + "/manifest.json"
+    let data = @fs.read_file(marker) catch { _ => fail("读 manifest 失败") }
+    let text = data.text() catch { _ => fail("manifest 不是 UTF-8") }
+    let parsed = @plugin-system.parse_manifest(text, dir + "/" + plugin.path) catch {
+      _ => fail("plugin-system 不接受 " + plugin.id + " 的 manifest")
+    }
+    assert_eq(parsed.id(), plugin.id)
+    assert_eq(parsed.api_version(), "1")
+    assert_eq(parsed.plugin_type(), "native")
+    assert_true(parsed.permissions().length() > 0)
+    assert_true(text.contains("\"enabled\":true"))
+  }
+}
+
+///|
+async test "verify：manifest 损坏时报出具体原因" {
+  let dir = temp_dir("badmanifest")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  let marker = dir + "/plugins/world/manifest.json"
+  @fs.write_file(marker, @utf8.encode("{\"id\":\"yanzhi.world\"}")) catch {
+    _ => fail("写坏 manifest 失败")
+  }
+  let results = @agent.verify(dir) catch { _ => fail("verify 失败") }
+  assert_false(@agent.verify_ok(results))
+  let mut found = false
+  for item in results {
+    if !item.ok && item.name == "plugin:yanzhi.world" {
+      found = true
+      assert_true(item.detail.contains("manifest"))
+    }
+  }
+  assert_true(found)
+}
+
+///|
+async test "verify：world.yml 不合法时报出具体原因" {
+  let dir = temp_dir("badworld")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  let root = @agent.agent_dir(dir)
+  @fs.write_file(root + "/world.yml", @utf8.encode("not json")) catch {
+    _ => fail("写坏 world.yml 失败")
+  }
+  let results = @agent.verify(dir) catch { _ => fail("verify 失败") }
+  assert_false(@agent.verify_ok(results))
+  let mut found = false
+  for item in results {
+    if !item.ok && item.name == "world_yml" {
+      found = true
+      assert_true(item.detail.contains("world"))
+    }
+  }
+  assert_true(found)
+}
+
+///|
+async test "assemble：写入 Agent 记录（agents 表）" {
+  let dir = temp_dir("agentrecord")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  let db = @storage.Db::open(dir + "/data/yanxin.db") catch {
+    _ => fail("打开研心数据库失败")
+  }
+  let found = @agent-engine.Agent::find(db, "yanzhi") catch {
+    _ => fail("查询 Agent 失败")
+  }
+  match found {
+    Some(agent) => {
+      assert_eq(agent.name(), "研志")
+      assert_eq(agent.persona_dir(), @agent.agent_dir(dir))
+    }
+    None => fail("没有写入 Agent 记录")
+  }
+  db.close()
+}
+
+///|
+test "package：未知模式被拒绝" {
+  let json =
+    #|{"id":"x","version":"0.1.0","apiVersion":"1","modes":["companion","nope"],"plugins":[{"id":"p","path":"plugins/p"}]}
+  let manifest = @agent.parse_manifest(
+    @json.parse(json) catch {
+      _ => fail("解析失败")
+    },
+  ) catch {
+    _ => fail("解析清单失败")
+  }
+  let outcome = try {
+    @agent.validate_manifest(manifest, "0.1.0") catch { e => raise e }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
 }

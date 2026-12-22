@@ -110,6 +110,14 @@ pub async fn handle_a2a_rpc(
     Some(value) => value
     None => Json::object(Map([]))
   }
+  // JSON-RPC 2.0 信封必须带 `"jsonrpc":"2.0"`；缺失或版本不对按 -32600 拒绝。
+  let jsonrpc_ok = match fields.get("jsonrpc") {
+    Some(String(value)) => value == "2.0"
+    _ => false
+  }
+  if !jsonrpc_ok {
+    return @a2a.error_envelope(id, -32600, "jsonrpc 必须为 \"2.0\"")
+  }
   match method {
     "message/send" => {
       let text = @a2a.extract_request_text(params)
@@ -220,7 +228,8 @@ async fn serve_a2a(
     Some(session) => app.auth.verify_session(session) catch { _ => false }
     None => false
   }
-  if token != "" && provided != token && !session_ok {
+  // 空 token 绝不放行：生成/读取失败时机器调用一律 401，只有控制台会话例外。
+  if !session_ok && (token == "" || provided != token) {
     send_simple_response(sc, 401, json_error("unauthorized").stringify())
     return
   }

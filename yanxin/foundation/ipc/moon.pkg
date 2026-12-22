@@ -1,5 +1,7 @@
 import {
+  "aoye/yanxin/foundation/audit",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/raw_fd",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
@@ -7,6 +9,8 @@ import {
 
 import {
   "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/encoding/utf8",
 } for "test"
 
 options(

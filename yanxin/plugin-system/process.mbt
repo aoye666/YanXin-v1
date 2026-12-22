@@ -2,6 +2,8 @@
 /// 插件进程错误。
 pub(all) suberror PluginProcessError {
   PluginProcessError(message~ : String)
+  /// 权限门拒绝：manifest 没声明这次 RPC 需要的能力（`permission_denied`）。
+  PermissionDenied(message~ : String)
 }
 
 ///|
@@ -29,9 +31,10 @@ const POLL_INTERVAL_MS : Int32 = 20
 pub struct PluginProcess {
   manifest : Manifest
   child : @proc.Process
-  client : @ipc.IpcClient
+  conn : PluginConnection
   socket_path : String
-  mut next_id : Int32
+  /// 插件在 `plugin/init` 响应里声明的工具。
+  mut tools : Array[PluginToolInfo]
 }
 
 ///|
@@ -45,13 +48,30 @@ pub fn PluginProcess::socket_path(self : PluginProcess) -> String {
 }
 
 ///|
+/// 插件在 `plugin/init` 里声明的工具（没有声明就是空）。
+pub fn PluginProcess::tools(self : PluginProcess) -> Array[PluginToolInfo] {
+  self.tools
+}
+
+///|
+/// 记下插件声明的工具（`boot_plugin` 在 `plugin/init` 之后调用）。
+pub fn PluginProcess::set_tools(
+  self : PluginProcess,
+  tools : Array[PluginToolInfo],
+) -> Unit {
+  self.tools = tools
+}
+
+///|
 /// 启动插件：spawn 进程 → 等 socket 文件出现 → 连接 → 返回可用的 `PluginProcess`。
 ///
+/// `services` 非空时，这条连接同时承载插件 → 核心的 `host/*` 请求。
 /// 失败路径都会 kill 子进程，避免泄漏。
 pub async fn spawn_plugin(
   group : @async.TaskGroup[Unit],
   manifest : Manifest,
   data_dir : String,
+  services~ : HostServices? = None,
 ) -> PluginProcess raise PluginProcessError {
   let run_dir = data_dir + "/run/plugins"
   @fs.mkdir(run_dir, recursive=true, allow_exist=true) catch {
@@ -83,53 +103,44 @@ pub async fn spawn_plugin(
       "插件未在 \{LISTEN_TIMEOUT_MS}ms 内监听：\{socket_path}",
     )
   }
-  let client = @ipc.IpcClient::connect(socket_path) catch {
+  let conn = PluginConnection::connect(group, socket_path, manifest, services) catch {
     _ => {
       @proc.Process::cancel(child)
       raise process_error("连接插件失败：\{socket_path}")
     }
   }
-  { manifest, child, client, socket_path, next_id: 1, }
+  { manifest, child, conn, socket_path, tools: [], }
 }
 
 ///|
-/// 发一个 RPC 请求并返回 `result`；`error` 非空时抛错。
+/// 发一个 RPC 请求并返回 `result`。
+///
+/// **每次调用先过权限门**（`check_rpc_permission`）：manifest 没声明这次 RPC
+/// 需要的能力就直接拒绝，根本不发出去。插件回 `error`、超时、连接断开都抛
+/// `PluginProcessError`。
 pub async fn PluginProcess::call(
   self : PluginProcess,
   method_name : String,
   params : Json,
   timeout_ms~ : Int32 = 10_000,
 ) -> Json raise PluginProcessError {
-  let id = self.next_id
-  self.next_id = self.next_id + 1
-  let result = @ipc.IpcClient::request(
-    self.client,
-    id,
-    method_name,
-    params,
-    timeout_ms~,
-  ) catch {
-    _ => raise process_error("插件 RPC 失败：\{method_name}")
+  check_rpc_permission(self.manifest, method_name) catch {
+    PermissionError::PermissionError(message~) =>
+      raise PluginProcessError::PermissionDenied(message~)
   }
-  result
+  self.conn.request(method_name, params, timeout_ms~)
 }
 
 ///|
-/// 停止插件：发 `plugin/stop`（尽力）→ 等退出 → 清理 socket 文件。
+/// 停止插件：发 `plugin/stop`（尽力）→ 关连接 → 等退出 → 清理 socket 文件。
 pub async fn PluginProcess::stop(self : PluginProcess) -> Unit {
-  let _ = @ipc.IpcClient::request(
-    self.client,
-    0,
-    "plugin/stop",
-    Json::null(),
-    timeout_ms=2000,
-  ) catch {
+  // 走 `call` 而不是裸连接请求：`plugin/stop` 虽然不设门，但保持
+  // 「所有核心 → 插件 RPC 都先过权限判定」这一条路径。
+  let _ = self.call("plugin/stop", Json::null(), timeout_ms=2000) catch {
     _ => Json::null()
   }
-  self.client.close()
-  @proc.Process::cancel(self.child) catch {
-    _ => ()
-  }
+  self.conn.close()
+  @proc.Process::cancel(self.child)
   let _ = @fs.remove(self.socket_path) catch { _ => () }
 }
 

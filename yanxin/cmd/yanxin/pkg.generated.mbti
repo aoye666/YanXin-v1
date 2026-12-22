@@ -3,18 +3,116 @@ package "aoye/yanxin/cmd/yanxin"
 
 import {
   "aoye/yanxin/foundation/process",
+  "moonbitlang/core/debug",
 }
 
 // Values
+pub fn ancestor_dirs(String, Int32) -> Array[String]
+
+pub fn check_update(String, ReleaseManifest) -> UpdateCheck?
+
 pub async fn command_channel(Array[String]) -> Unit
 
 pub async fn command_gateway(Array[String]) -> Unit
 
+pub fn compare_semver(SemVer, SemVer) -> Int32
+
+pub async fn current_exe_dir() -> String?
+
+pub async fn current_version_info() -> VersionInfo
+
+pub fn disk_free_bytes(String) -> Int64?
+
+pub async fn disk_space_for_dir(String) -> (Int64, Int64)?
+
+pub fn disk_total_bytes(String) -> Int64?
+
+pub async fn find_first_file(Array[String], Array[String]) -> String?
+
+pub async fn find_git_sha_in_worktree(Array[String]) -> (String, String)?
+
+pub async fn find_version_file(Array[String]) -> (String, String)?
+
+pub async fn git_sha_from_git_dir(String) -> String?
+
+pub fn is_sha_like(String) -> Bool
+
 pub async fn load_services(String) -> Array[@process.ServiceSpec]
+
+pub fn lookup_packed_ref(String, String) -> String?
+
+pub let min_disk_free_bytes : Int64
+
+pub fn parent_dir(String) -> String
+
+pub fn parse_git_head(String) -> GitHead?
+
+pub fn parse_release_manifest(String) -> ReleaseManifest?
+
+pub fn parse_semver(String) -> SemVer?
+
+pub async fn read_git_ref(String, String) -> String?
+
+pub async fn read_manifest_source(String) -> String?
+
+pub async fn read_trimmed(String) -> String?
+
+pub async fn resolve_git_dir(String) -> String?
+
+pub async fn resolve_version_info(String?, String?, channel? : String) -> VersionInfo
+
+pub fn search_roots(String?, String?, max_depth? : Int32) -> Array[String]
+
+pub fn trim_ws(String) -> String
+
+pub fn version_summary(VersionInfo) -> String
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub enum GitHead {
+  Ref(String)
+  Detached(String)
+}
+
+type MigrationEntry
+
+#derive(Eq, @debug.Debug)
+pub struct ReleaseManifest {
+  channel : String
+  version : String
+  download : String
+  sha256 : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct SemVer {
+  major : Int32
+  minor : Int32
+  patch : Int32
+  pre : String
+}
+pub fn SemVer::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct UpdateCheck {
+  current_version : String
+  latest_version : String
+  channel : String
+  download : String
+  sha256 : String
+  update_available : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct VersionInfo {
+  version : String
+  version_source : String
+  git_sha : String
+  git_sha_source : String
+  channel : String
+}
 
 // Type aliases
 

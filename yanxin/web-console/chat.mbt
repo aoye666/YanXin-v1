@@ -92,6 +92,15 @@ pub async fn send_message(
     _ => raise chat_error("session_open_failed")
   }
   let session = opened
+  publish_chat_event(
+    data_dir,
+    session.id(),
+    "user",
+    Json::object({
+      "role": Json::string("user"),
+      "content": Json::string(content),
+    }),
+  )
   let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
   let loop_config = if provider != "" && model != "" {
     @agent-engine.LoopConfig::new("default").with_provider(provider, model)
@@ -119,6 +128,18 @@ pub async fn send_message(
     _ => raise chat_error("agent_loop_failed")
   }
   let reply = replied
+  publish_chat_event(
+    data_dir,
+    session.id(),
+    "assistant",
+    Json::object({
+      "role": Json::string("assistant"),
+      "content": Json::string(reply.content()),
+      "input_tokens": Json::number(reply.input_tokens().to_double()),
+      "output_tokens": Json::number(reply.output_tokens().to_double()),
+      "tool_calls": Json::number(reply.tool_calls().to_double()),
+    }),
+  )
   {
     session_id: session.id(),
     content: reply.content(),
@@ -194,6 +215,16 @@ pub async fn stream_message(
       _ => raise chat_error("session_open_failed")
     }
   }
+  let sid = session.id()
+  publish_chat_event(
+    data_dir,
+    sid,
+    "user",
+    Json::object({
+      "role": Json::string("user"),
+      "content": Json::string(content),
+    }),
+  )
   let keys : Map[String, String] = Map([])
   for provider in config.providers {
     let secret = lookup_api_key(data_dir, provider.key_ref) catch { _ => "" }
@@ -211,6 +242,33 @@ pub async fn stream_message(
     @agent-engine.LoopConfig::new("default")
   }
   let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
+  let on_chunk_publish = fn(chunk : String) {
+    publish_chat_event(
+      data_dir,
+      sid,
+      "delta",
+      Json::object({ "text": Json::string(chunk) }),
+    )
+    on_chunk(chunk)
+  }
+  let on_think_publish = fn(think : String) {
+    publish_chat_event(
+      data_dir,
+      sid,
+      "think",
+      Json::object({ "text": Json::string(think) }),
+    )
+    on_think(think)
+  }
+  let on_tool_publish = fn(name : String) {
+    publish_chat_event(
+      data_dir,
+      sid,
+      "tool",
+      Json::object({ "name": Json::string(name) }),
+    )
+    on_tool(name)
+  }
   let reply = @agent-engine.run_stream(
     db,
     config,
@@ -225,15 +283,27 @@ pub async fn stream_message(
     },
     tools,
     content,
-    on_chunk,
+    on_chunk_publish,
     loop_config,
-    on_think~,
-    on_tool~,
+    on_think=on_think_publish,
+    on_tool=on_tool_publish,
   ) catch {
     _ => raise chat_error("agent_loop_failed")
   }
+  publish_chat_event(
+    data_dir,
+    sid,
+    "done",
+    Json::object({
+      "role": Json::string("assistant"),
+      "content": Json::string(reply.content()),
+      "input_tokens": Json::number(reply.input_tokens().to_double()),
+      "output_tokens": Json::number(reply.output_tokens().to_double()),
+      "tool_calls": Json::number(reply.tool_calls().to_double()),
+    }),
+  )
   {
-    session_id: session.id(),
+    session_id: sid,
     content: reply.content(),
     input_tokens: reply.input_tokens(),
     output_tokens: reply.output_tokens(),

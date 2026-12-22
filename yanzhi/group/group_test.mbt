@@ -45,3 +45,34 @@ test "group：防刷屏" {
   let blocked = @group.ModerationConfig::new(blocklist=["u9"])
   assert_false(@group.allow(state, blocked, "g1", "u9", "hi", 10000.0))
 }
+
+///|
+test "group：白名单与免打扰" {
+  let state = @group.ModerationState::new()
+  // 白名单非空：只放行名单里的群
+  let whitelist = @group.ModerationConfig::new(whitelist=["g1"])
+  assert_true(@group.allow(state, whitelist, "g1", "u1", "hi", 1000.0))
+  assert_false(@group.allow(state, whitelist, "g2", "u1", "hi", 1000.0))
+  // 用户也在名单里同样放行
+  let by_user = @group.ModerationConfig::new(whitelist=["u9"])
+  assert_true(@group.allow(state, by_user, "g2", "u9", "hi", 1000.0))
+  // 白名单与黑名单同时命中：黑名单优先
+  let both = @group.ModerationConfig::new(
+    whitelist=["g1"],
+    blocklist=["g1"],
+  )
+  assert_false(@group.allow(state, both, "g1", "u1", "hi", 1000.0))
+  // 免打扰 22:00–06:00（跨夜）
+  let dnd = @group.ModerationConfig::new(
+    dnd_start_minute=22 * 60,
+    dnd_end_minute=6 * 60,
+  )
+  assert_true(@group.in_dnd(dnd, 23 * 3_600_000.0))
+  assert_true(@group.in_dnd(dnd, 2 * 3_600_000.0))
+  assert_false(@group.in_dnd(dnd, 12 * 3_600_000.0))
+  assert_false(@group.allow(state, dnd, "g1", "u1", "hi", 23 * 3_600_000.0))
+  assert_true(@group.allow(state, dnd, "g1", "u1", "hi", 12 * 3_600_000.0))
+  // 未配置免打扰：永远不在 dnd
+  let plain = @group.ModerationConfig::new()
+  assert_false(@group.in_dnd(plain, 23 * 3_600_000.0))
+}

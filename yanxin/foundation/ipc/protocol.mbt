@@ -11,6 +11,14 @@ pub(all) enum Message {
 pub const MAX_MESSAGE_BYTES : Int32 = 8_388_608
 
 ///|
+/// 每个连接待处理请求的队列上限（spec Decisions 5：单条 8MB、队列 1000 条）。
+pub const MAX_QUEUE_LENGTH : Int32 = 1000
+
+///|
+/// 取消请求的方法名：`params = {"id": <目标请求 id>}`。
+pub const CANCEL_METHOD : String = "cancel"
+
+///|
 /// 消息大小检查：超过上限时返回 false（调用方据此拒绝）。
 pub fn within_limit(line : StringView) -> Bool {
   line.length() <= MAX_MESSAGE_BYTES

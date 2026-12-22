@@ -4,7 +4,7 @@ pub fn build_manifest() -> Json {
   Json::object({
     "id": Json::string("yanzhi.preset"),
     "version": Json::string("0.1.0"),
-    "apiVersion": Json::string("1"),
+    "apiVersion": Json::string(@plugin-system.HOST_API_VERSION),
     "type": Json::string("native"),
     "entry": Json::object({ "linux-x64": Json::string("bin/preset") }),
     "permissions": Json::array([
@@ -20,8 +20,31 @@ pub fn build_manifest() -> Json {
     ]),
     "configSchema": Json::object({
       "type": Json::string("object"),
-      "properties": Json::object({}),
+      "properties": Json::object({
+        "worldTemplate": Json::object({
+          "type": Json::string("string"),
+          "title": Json::string("默认世界模板"),
+          "description": Json::string("研志整合包安装时使用的世界模板"),
+          "default": Json::string("default"),
+        }),
+        "primaryChannel": Json::object({
+          "type": Json::string("string"),
+          "title": Json::string("主渠道适配器"),
+          "description": Json::string("milky / qq-official / onebot11"),
+          "default": Json::string("milky"),
+        }),
+        "defaultTickSeconds": Json::object({
+          "type": Json::string("integer"),
+          "title": Json::string("世界 tick 秒数"),
+          "description": Json::string("默认 60；Q96 贴真实时间，不做加速"),
+          "default": Json::number(60.0),
+        }),
+      }),
     }),
+    // 与其余官方插件对齐：安装器写进 plugins/<id>/manifest.json 后，
+    // 控制台靠 enabled 判断默认启停状态。
+    "enabled": Json::boolean(true),
+    "package": Json::string("yanzhi"),
   })
 }
 

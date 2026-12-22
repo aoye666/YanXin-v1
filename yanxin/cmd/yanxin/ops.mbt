@@ -12,20 +12,30 @@ fn has_flag(args : Array[String], name : String) -> Bool {
 }
 
 ///|
-/// `yanxin version [--json]`
+/// `yanxin version [--json] [--check] [--manifest <url|file>]`
+///
+/// 版本号读 `VERSION` 文件、git sha 读 `GIT_SHA` 或工作树的 `.git`
+/// （见 `version_info.mbt`），不再硬编码。`--check` 读发布清单比较版本
+/// （见 `update.mbt`），只提示不安装。
 async fn command_version(args : Array[String]) -> Unit {
+  if has_flag(args, "--check") {
+    return command_version_check(args)
+  }
   let dirs = @platform.data_dirs(data_dir_from_args(args))
+  let info = current_version_info()
   if has_flag(args, "--json") {
     println(
       Json::object({
-        "version": Json::string("0.1.0"),
-        "git_sha": Json::string("dev"),
-        "channel": Json::string("stable"),
+        "version": Json::string(info.version),
+        "git_sha": Json::string(info.git_sha),
+        "channel": Json::string(info.channel),
         "data_dir": Json::string(dirs.root),
+        "version_source": Json::string(info.version_source),
+        "git_sha_source": Json::string(info.git_sha_source),
       }).stringify(),
     )
   } else {
-    println("yanxin 0.1.0 (dev, stable)")
+    println("yanxin " + version_summary(info))
     println("data_dir: \{dirs.root}")
   }
 }
@@ -130,67 +140,3 @@ async fn command_console(args : Array[String]) -> Unit {
   @web-console.serve(app, @socket.Addr::new(0x7F000001, port))
 }
 
-///|
-/// `yanxin migrate --from <旧目录> --to <新数据目录> [--dry-run]`
-///
-/// 第一版迁移：把旧研心的人格文件（AGENTS.md / SOUL.md / USER.md /
-/// identity.yml / config.yml）复制到新数据目录的 `agents/migrated/`。
-/// 记忆 / 统计 / 会话的完整迁移留待后续（见 spec）。
-async fn command_migrate(args : Array[String]) -> Unit {
-  let from = match arg_value(args, "--from") {
-    Some(value) => value
-    None => {
-      println("migrate 需要 --from <旧研心目录>")
-      @env.exit(2)
-    }
-  }
-  let dirs = @platform.data_dirs(data_dir_from_args(args))
-  let to = match arg_value(args, "--to") {
-    Some(value) => value
-    None => dirs.root
-  }
-  if !@fs.exists(from) {
-    println("旧目录不存在：\{from}")
-    @env.exit(1)
-  }
-  let known = ["AGENTS.md", "SOUL.md", "USER.md", "identity.yml", "config.yml"]
-  let found : Array[Json] = []
-  for name in known {
-    if @fs.exists(from + "/" + name) {
-      found.push(Json::string(name))
-    }
-  }
-  let dry_run = has_flag(args, "--dry-run")
-  let report = Json::object({
-    "from": Json::string(from),
-    "to": Json::string(to),
-    "dry_run": Json::boolean(dry_run),
-    "found": Json::array(found),
-  })
-  println(report.stringify())
-  if dry_run {
-    return
-  }
-  let agent_dir = to + "/agents/migrated"
-  @fs.mkdir(agent_dir, recursive=true, allow_exist=true) catch {
-    error => {
-      println("创建迁移目录失败：\{error}")
-      @env.exit(1)
-    }
-  }
-  for name in known {
-    let source = from + "/" + name
-    if @fs.exists(source) {
-      let data = @fs.read_file(source) catch {
-        error => {
-          println("读取失败 \{source}：\{error}")
-          continue
-        }
-      }
-      @fs.write_file(agent_dir + "/" + name, data) catch {
-        error => println("写入失败 \{name}：\{error}")
-      }
-    }
-  }
-  println("迁移完成：\{agent_dir}")
-}

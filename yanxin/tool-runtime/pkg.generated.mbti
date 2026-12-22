@@ -2,6 +2,7 @@
 package "aoye/yanxin/tool-runtime"
 
 import {
+  "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/memory",
   "aoye/yanxin/plugin-system",
@@ -11,15 +12,27 @@ import {
 }
 
 // Values
+pub const DEFAULT_MAX_RESULT_CHARS : Int32 = 32_000
+
+pub const DEFAULT_TOOL_TIMEOUT_MS : Int32 = 30_000
+
 pub fn arg_int(@json.Json, String, default? : Int32) -> Int32
 
 pub fn arg_string(@json.Json, String, default? : String) -> String
 
+pub fn arg_timeout_ms(@json.Json) -> Int32
+
+pub fn audit_sink(@audit.AuditLog) -> async (@json.Json) -> Unit
+
 pub fn err_result(String) -> @json.Json
 
-pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, timeout_ms? : Int32, audit? : (@json.Json) -> Unit) -> @json.Json raise ToolError
+pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, timeout_ms? : Int32, audit? : async (@json.Json) -> Unit) -> @json.Json raise ToolError
+
+pub async fn execute_audited(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, @audit.AuditLog, max_result_chars? : Int32, timeout_ms? : Int32) -> @json.Json raise ToolError
 
 pub fn mcp_server_to_json(McpServerConfig) -> @json.Json
+
+pub fn memory_host_backend(@storage.Db, String) -> async (String, @json.Json) -> @plugin-system.HostReply
 
 pub fn ok_result(@json.Json) -> @json.Json
 
@@ -153,6 +166,6 @@ pub fn ToolRegistry::upsert(Self, Tool) -> Unit
 // Type aliases
 pub type Approver = (String, Risk) -> Bool
 
-pub type AuditSink = (@json.Json) -> Unit
+pub type AuditSink = async (@json.Json) -> Unit
 
 // Traits

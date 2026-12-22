@@ -4,13 +4,22 @@ package "aoye/yanzhi/world"
 import {
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/memory",
+  "aoye/yanzhi/sidecar",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const WORLD_SCOPE : String = "world"
+
+pub const WORLD_SOURCE : String = "world-plugin"
+
+pub const WORLD_STATE_KEY : String = "world/state"
+
 pub fn act_json(WorldState, String, target? : String) -> @json.Json raise WorldError
 
-pub fn advance(WorldState, Double, window? : TickWindow?) -> Int32
+pub fn advance(WorldState, Double, window? : TickWindow?, tick_ms? : Double) -> Int32
+
+pub fn build_manifest() -> @json.Json
 
 pub fn default_world() -> WorldState
 
@@ -18,17 +27,37 @@ pub fn event_to_memory(@json.Json) -> @json.Json
 
 pub fn in_window(Int32, TickWindow) -> Bool
 
+pub async fn load_snapshot(&@sidecar.Host) -> @json.Json? noraise
+
 pub fn look_json(WorldState, String) -> @json.Json raise WorldError
+
+pub fn next_tick_delay(Double, Double) -> Int32
 
 pub fn page_data(WorldState) -> @json.Json
 
 pub fn parse_world(@json.Json) -> WorldState raise WorldError
 
+pub fn restore_snapshot(@json.Json) -> (WorldState, Array[@json.Json])?
+
+pub async fn run_plugin(String) -> Unit
+
+pub async fn save_snapshot(&@sidecar.Host, WorldState, Array[@json.Json]) -> Bool noraise
+
 pub fn say_json(WorldState, String) -> @json.Json raise WorldError
+
+pub fn snapshot_json(WorldState, Array[@json.Json]) -> @json.Json
 
 pub fn status_json(WorldState) -> @json.Json
 
+pub async fn tick_loop(Double, async (Double) -> Unit noraise, iterations? : Int32) -> Unit
+
+pub fn tool_specs() -> Array[@sidecar.ToolSpec]
+
+pub fn wall_clock_ms() -> Double
+
 pub fn world_error(String) -> WorldError
+
+pub async fn write_event(&@sidecar.Host, String, @json.Json) -> Bool noraise
 
 pub fn write_event_to_memory(@storage.Db, @memory.Bucket, @json.Json) -> @memory.MemoryItem raise WorldError
 
@@ -63,6 +92,20 @@ pub struct TickWindow {
   end_minute : Int32
 }
 pub fn TickWindow::new(Int32, Int32, Int32, Int32) -> Self
+
+pub struct WorldPlugin {
+  mut state : WorldState
+  mut pending : Array[@json.Json]
+  mut host : &@sidecar.Host?
+  mut world_id : String
+  mut tick_ms : Double
+  mut window : TickWindow?
+  mut initialized : Bool
+  mut started : Bool
+  mut dirty : Bool
+}
+pub fn WorldPlugin::new() -> Self
+pub impl @sidecar.Plugin for WorldPlugin
 
 pub struct WorldState {
   mut tick : Int32

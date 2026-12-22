@@ -538,7 +538,7 @@ async test "Agent 循环：假上游下跑通一次对话" {
     let reply = @agent-engine.run_once(
       db,
       gateway,
-      fn(_) { "" },
+      fn(_) { "test-key" },
       agent,
       session,
       mode,
@@ -621,7 +621,7 @@ async test "流式运行：分片回调 + 聚合落库" {
     let reply = @agent-engine.run_stream(
       db,
       gateway,
-      fn(_) { "" },
+      fn(_) { "test-key" },
       agent,
       session,
       mode,
@@ -708,7 +708,7 @@ async test "run_stream：思维链落库 reasoning 列" {
     let reply = @agent-engine.run_stream(
       db,
       gateway,
-      fn(_) { "" },
+      fn(_) { "test-key" },
       agent,
       session,
       mode,

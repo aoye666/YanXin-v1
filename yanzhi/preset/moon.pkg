@@ -1,4 +1,5 @@
 import {
+  "aoye/yanxin/plugin-system",
   "moonbitlang/core/json",
 }
 

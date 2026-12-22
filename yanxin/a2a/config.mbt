@@ -4,6 +4,7 @@ pub(all) struct A2aAgentConfig {
   name : String
   base_url : String
   enabled : Bool
+  token : String
 }
 
 ///|
@@ -24,6 +25,7 @@ pub fn parse_a2a_agents(root : Json) -> Array[A2aAgentConfig] {
         Some(False) => false
         _ => true
       },
+      token: text(fields, "token"),
     })
   }
   out
@@ -35,6 +37,7 @@ pub fn a2a_agent_to_json(config : A2aAgentConfig) -> Json {
     "name": Json::string(config.name),
     "base_url": Json::string(config.base_url),
     "enabled": Json::boolean(config.enabled),
+    "token": Json::string(config.token),
     "agent_card_url": Json::string(agent_card_url(config.base_url)),
   })
 }

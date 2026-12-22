@@ -39,6 +39,48 @@ async test "文件 sink 按大小轮转" {
 }
 
 ///|
+/// F4：按天 14 天保留——超过 14 天的 `<base>.<day>[.<seq>].log` 被清理，
+/// 未过期文件与其他模块的日志不动；写日志触发切文件时也会清理。
+async test "文件 sink 清理超过 14 天的日志" {
+  let dir = @fs.tmpdir(prefix="yanxin-core-log-retention-")
+  let sink = @log.FileSink::new(dir, "app")
+  let today = @env.now() / 86_400_000UL
+  let old14 = dir + "/app." + (today - 14UL).to_string() + ".log"
+  let keep13 = dir + "/app." + (today - 13UL).to_string() + ".log"
+  let old20 = dir + "/app." + (today - 20UL).to_string() + ".01.log"
+  let keep1 = dir + "/app." + (today - 1UL).to_string() + ".log"
+  let other = dir + "/other." + (today - 30UL).to_string() + ".log"
+  for path in [old14, keep13, old20, keep1, other] {
+    @fs.write_file(
+      path,
+      @utf8.encode("x"),
+      create_mode=@fs.CreateMode::CreateOrTruncate,
+    ) catch {
+      _ => ()
+    }
+  }
+  sink.cleanup()
+  assert_false(@fs.exists(old14))
+  assert_false(@fs.exists(old20))
+  assert_true(@fs.exists(keep13))
+  assert_true(@fs.exists(keep1))
+  assert_true(@fs.exists(other))
+  // 写日志触发 rotate 时也清理
+  @fs.write_file(
+    old14,
+    @utf8.encode("old"),
+    create_mode=@fs.CreateMode::CreateOrTruncate,
+  ) catch {
+    _ => ()
+  }
+  let logger = @log.Logger::new("retention", sink=@log.File(sink))
+  logger.info("core", "hello")
+  assert_false(@fs.exists(old14))
+  assert_true(@fs.exists(sink.current_path()))
+  @fs.rmdir(dir, recursive=true)
+}
+
+///|
 test "JSON 脱敏隐藏敏感键" {
   let payload = Json::object({
     "api_key": Json::string("sk-real-secret"),

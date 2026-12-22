@@ -1,8 +1,9 @@
 services:
   yanxin:
     build:
-      context: .
-      dockerfile: Dockerfile
+      # 上下文是模块根目录（yanxin/），Dockerfile 里自己构建 native 二进制。
+      context: ../..
+      dockerfile: ops-distribution/docker/Dockerfile
     image: yanxin:0.1.0
     restart: unless-stopped
     ports:

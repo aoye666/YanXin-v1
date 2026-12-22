@@ -136,7 +136,7 @@ async test "网关 /v1/chat/completions 真实 HTTP 往返" {
       let (conn, _) = server.accept() catch { _ => return }
       let sc = @http.ServerConnection::new(conn)
       let request = sc.read_request() catch { _ => return }
-      @llm-gateway.handle_request(config, fn(_) { "" }, None, request, sc)
+      @llm-gateway.handle_request(config, fn(_) { "test-key" }, None, request, sc)
       sc.close()
       server.close()
     })

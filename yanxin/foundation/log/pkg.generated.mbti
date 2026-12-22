@@ -19,13 +19,15 @@ pub struct FileSink {
   dir : String
   base_name : String
   max_bytes : Int32
+  retention_days : Int32
   mut current_path : String
   mut current_day : UInt64
   mut current_size : Int32
   mut seq : Int32
 }
+pub async fn FileSink::cleanup(Self) -> Unit
 pub fn FileSink::current_path(Self) -> String
-pub fn FileSink::new(String, String, max_bytes? : Int32) -> Self
+pub fn FileSink::new(String, String, max_bytes? : Int32, retention_days? : Int32) -> Self
 pub async fn FileSink::write(Self, String) -> Unit
 
 pub(all) enum LogLevel {

@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanxin/tests/integration"
+
+// Values
+pub fn suite_location() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

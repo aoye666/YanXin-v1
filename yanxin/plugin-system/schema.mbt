@@ -23,3 +23,22 @@ pub fn plugin_system_migration() -> @storage.Migration {
     "CREATE INDEX IF NOT EXISTS idx_plugins_status ON plugins(status);",
   )
 }
+
+///|
+/// 插件存储表：`host/storage.get|set` 的落库处。
+///
+/// `(plugin_id, key)` 是主键：每个插件只能看到自己的命名空间。
+/// 值是 JSON 文本（插件传什么类型，读回去就是什么类型）。
+pub fn plugin_storage_migration() -> @storage.Migration {
+  @storage.Migration::new(
+    2,
+    "plugin_storage_init",
+    "CREATE TABLE IF NOT EXISTS plugin_storage (\n" +
+    "  plugin_id TEXT NOT NULL,\n" +
+    "  key TEXT NOT NULL,\n" +
+    "  value TEXT NOT NULL,\n" +
+    "  updated_at INTEGER NOT NULL,\n" +
+    "  PRIMARY KEY (plugin_id, key)\n" +
+    ");",
+  )
+}

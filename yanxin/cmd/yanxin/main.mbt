@@ -1,6 +1,7 @@
 ///|
-fn print_help() -> Unit {
-  println("yanxin 0.1.0")
+async fn print_help() -> Unit {
+  let info = current_version_info()
+  println("yanxin " + version_summary(info))
   println("")
   println("Usage: yanxin <command> [options]")
   println("")
@@ -16,7 +17,7 @@ fn print_help() -> Unit {
   println(
     "  channel   渠道账号（QQ 官方机器人接入 / 列表 / 停用）",
   )
-  println("  version   输出版本信息（--json）")
+  println("  version   输出版本信息（--json）或检查更新（--check）")
   println("  --help    显示帮助")
   println("  --version 显示版本")
 }
@@ -147,19 +148,38 @@ async fn command_doctor(args : Array[String]) -> Unit {
   for path in missing {
     missing_json.push(Json::string(path))
   }
+  // 磁盘余量：数据目录还没初始化时向上找存在的祖先目录。取不到就报 null，
+  // 不把「不知道」当成「够用」也不当成失败。
+  let disk = disk_space_for_dir(dirs.root)
+  let disk_free_json = match disk {
+    Some((free, _)) => Json::number(free.to_double())
+    None => Json::null()
+  }
+  let disk_total_json = match disk {
+    Some((_, total)) => Json::number(total.to_double())
+    None => Json::null()
+  }
+  let disk_ok = match disk {
+    Some((free, _)) => free >= min_disk_free_bytes
+    None => true
+  }
   println(
     Json::object({
-      "ok": Json::boolean(missing_json.length() == 0),
+      "ok": Json::boolean(missing_json.length() == 0 && disk_ok),
       "data_dir": Json::string(dirs.root),
       "config": Json::boolean(@fs.exists(dirs.config_file)),
       "db": Json::boolean(db_ok),
       "db_version": Json::number(db_version.to_double()),
       "db_writable": Json::boolean(db_writable),
       "console_port": Json::string(console_port_status),
+      "disk_free_bytes": disk_free_json,
+      "disk_total_bytes": disk_total_json,
+      "disk_min_free_bytes": Json::number(min_disk_free_bytes.to_double()),
+      "disk_ok": Json::boolean(disk_ok),
       "missing": Json::array(missing_json),
     }).stringify(),
   )
-  if missing_json.length() > 0 {
+  if missing_json.length() > 0 || !disk_ok {
     @env.exit(1)
   }
 }
@@ -241,7 +261,8 @@ async fn main {
   let cmd = if args.length() > 1 { args[1] } else { "" }
   match cmd {
     "" | "--help" | "-h" => print_help()
-    "--version" | "-v" => println("yanxin 0.1.0")
+    "--version" | "-v" =>
+      println("yanxin " + version_summary(current_version_info()))
     "init" => command_init(args)
     "doctor" => command_doctor(args)
     "serve" => command_serve(args)

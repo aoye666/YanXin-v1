@@ -63,7 +63,7 @@ pub fn Limiter::release(self : Limiter) -> Unit {
 ///
 /// 真实场景并发位多在毫秒级释放，轮询足够；
 /// 不引入条件变量是为了避免跨 task group 的生命周期问题。
-pub async fn Limiter::acquire(self : Limiter, poll_ms~ : Int32 = 10) -> Unit {
+pub async fn Limiter::acquire(self : Limiter, poll_ms~ : Int32 = 10) -> Unit noraise {
   for ;; {
     if self.try_acquire() {
       return

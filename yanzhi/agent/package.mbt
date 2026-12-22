@@ -275,4 +275,14 @@ pub fn validate_manifest(
       raise package_error("插件清单项缺少 id 或 path")
     }
   }
+  // 包清单声明的模式必须是研心内置模式（四模式由 agent-engine 提供）。
+  let available : Array[String] = []
+  for mode in @agent-engine.builtin_modes() {
+    available.push(mode.kind().to_string())
+  }
+  for mode in manifest.modes {
+    guard available.contains(mode) else {
+      raise package_error("未知模式：\{mode}")
+    }
+  }
 }

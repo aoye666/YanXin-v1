@@ -10,6 +10,11 @@
 
 ```bash
 yanxin version --json
+yanxin version --check                        # 读默认发布清单
+yanxin version --check --manifest ./release-manifest.json   # 离线清单
+yanxin version --check --json                 # 结构化结果（脚本用）
 ```
 
-更新提示只做版本比较与下载地址展示，不自动下载、不静默安装（Q102）。
+清单来源依次是 `--manifest <URL 或文件>`、环境变量 `YANXIN_MANIFEST_URL`、默认的
+GitHub Release 清单。`--check` 只比较语义版本并打印「新版本 + 下载地址 + sha256」，
+不自动下载、不静默安装（Q102）。

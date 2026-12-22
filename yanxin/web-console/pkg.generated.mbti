@@ -9,15 +9,22 @@ import {
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const PBKDF2_ITERATIONS : Int32 = 120_000
+
+pub const PBKDF2_PREFIX : String = "pbkdf2-sha256"
+
 pub fn agent_workspace(String) -> String
 
 pub fn app_js() -> String
+
+pub async fn append_console_audit(ConsoleApp, @json.Json) -> Unit noraise
 
 pub async fn append_log(String, String, String, String) -> Unit
 
@@ -42,6 +49,8 @@ pub fn config_nav() -> Array[NavItem]
 pub fn console_error(String) -> ConsoleError
 
 pub fn console_migration() -> @storage.Migration
+
+pub fn constant_time_eq(String, String) -> Bool
 
 pub async fn create_agent(ConsoleApp, String, String) -> ConfigResult
 
@@ -83,7 +92,15 @@ pub async fn has_api_key(String, String) -> Bool
 
 pub fn hash_password(String, String) -> String
 
+pub fn hmac_key(Bytes) -> HmacKey
+
+pub fn hmac_sha256(Bytes, Bytes) -> Bytes
+
+pub fn hmac_sha256_ctx(HmacKey, Array[Byte]) -> Array[Byte]
+
 pub async fn install_official_plugins(String) -> Int32
+
+pub async fn install_plugin(ConsoleApp, String, String) -> ConfigResult
 
 pub fn is_wizard_completed(@storage.Db) -> Bool
 
@@ -125,7 +142,13 @@ pub async fn open_vault(String) -> @secrets.Vault?
 
 pub fn parse_cookie(String, String) -> String?
 
+pub fn pbkdf2_sha256(Bytes, Bytes, Int32, Int32) -> Bytes
+
 pub async fn providers_action(ConsoleApp, String, @json.Json) -> ActionOutcome
+
+pub fn publish_chat_event(String, String, String, @json.Json) -> Unit
+
+pub fn publish_task_event(ConsoleApp, String, String) -> Unit
 
 pub async fn qq_is_owner(ConsoleApp, String, String) -> Bool
 
@@ -171,6 +194,16 @@ pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
 
 pub async fn serve_once(ConsoleApp, @socket.TcpServer) -> Unit
 
+pub fn sha256(Bytes) -> Bytes
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn sha256_hex_string(String) -> String
+
+pub fn sse_channel_for_path(String) -> String
+
+pub fn sse_hub_for(String) -> SseHub
+
 pub async fn store_api_key(String, String, String) -> Bool
 
 pub async fn stream_message(@storage.Db, String, String, String, String, (String) -> Unit, (String) -> Unit, on_tool? : (String) -> Unit, tools? : Map[String, @agent-engine.RegisteredTool], mode_name? : String, session_id? : String, new_session? : Bool, provider? : String, model? : String, trust_tools? : Bool, channel? : String) -> ChatOutcome raise ChatError
@@ -180,6 +213,10 @@ pub async fn tail_logs(String, Int32) -> Array[@json.Json]
 pub async fn test_a2a_agent(String, String) -> ConfigResult
 
 pub async fn test_mcp_server(String, String) -> ConfigResult
+
+pub fn to_hex(Bytes) -> String
+
+pub async fn update_plugin(ConsoleApp, String, enabled? : Bool?, config? : @json.Json?) -> ConfigResult
 
 pub fn url_decode(String) -> String
 
@@ -272,6 +309,11 @@ pub struct ConsoleApp {
 }
 pub fn ConsoleApp::new(@storage.Db, data_dir? : String) -> Self
 
+pub struct HmacKey {
+  inner : Array[UInt32]
+  outer : Array[UInt32]
+}
+
 pub struct HttpResult {
   status : Int32
   body : String
@@ -320,8 +362,11 @@ pub(all) enum SendResult {
 
 pub struct SseHub {
   subscribers : Map[String, Array[String]]
+  queues : Map[String, Map[String, @aqueue.Queue[String]]]
   mut next_id : Int32
 }
+pub fn SseHub::attach(Self, String, String, @aqueue.Queue[String]) -> Unit
+pub fn SseHub::detach(Self, String, String) -> Unit
 pub fn SseHub::new() -> Self
 pub fn SseHub::publish(Self, String, String, @json.Json) -> Array[String]
 pub fn SseHub::subscribe(Self, String) -> String

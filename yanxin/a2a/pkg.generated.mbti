@@ -30,7 +30,9 @@ pub fn result_envelope(@json.Json, @json.Json) -> @json.Json
 
 pub fn rpc_url(String) -> String
 
-pub async fn send_message(String, String, timeout_ms? : Int32) -> String raise A2aError
+pub async fn send_agent_message(A2aAgentConfig, String, timeout_ms? : Int32) -> String raise A2aError
+
+pub async fn send_message(String, String, token? : String, timeout_ms? : Int32) -> String raise A2aError
 
 pub fn text_result(String) -> @json.Json
 
@@ -45,6 +47,7 @@ pub(all) struct A2aAgentConfig {
   name : String
   base_url : String
   enabled : Bool
+  token : String
 }
 
 pub(all) struct AgentCard {

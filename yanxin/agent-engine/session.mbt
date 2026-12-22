@@ -225,6 +225,24 @@ pub fn Session::tail(
   session_id : String,
   limit~ : Int32 = 0,
 ) -> Array[Message] raise SessionError {
+  let rows = Session::tail_with_seq(db, session_id, limit~)
+  let messages : Array[Message] = []
+  for (_seq, message) in rows {
+    messages.push(message)
+  }
+  messages
+}
+
+///|
+/// 同 `tail`，但带上每条消息的 `seq`。
+///
+/// 压缩记录按 `[from_seq, to_seq]` 区间描述「哪些消息已经被摘要」，
+/// 组装上下文时要靠 `seq` 把它们挑出来。
+pub fn Session::tail_with_seq(
+  db : @storage.Db,
+  session_id : String,
+  limit~ : Int32 = 0,
+) -> Array[(Int32, Message)] raise SessionError {
   let mut sql = "SELECT seq, role, content, tool_calls_json, tool_results_json, tokens" +
     " FROM messages WHERE session_id = '" +
     escape_sql(session_id) +
@@ -238,19 +256,24 @@ pub fn Session::tail(
       raise session_error("读取消息失败：\{message}")
     _ => raise session_error("读取消息失败")
   }
-  let messages : Array[Message] = []
+  let messages : Array[(Int32, Message)] = []
   // query 返回的是倒序；先收集再反转。
   for row in rows {
     let role = Role::from_string(row.get_text(1)) catch { _ => continue }
     let tool_calls = decode_json_array(row.get_text(3))
     let tool_results = decode_json_array(row.get_text(4))
-    messages.push({
-      role,
-      content: row.get_text(2),
-      tool_calls,
-      tool_results,
-      tokens: row.get_int(5).to_int(),
-    })
+    messages.push(
+      (
+        row.get_int(0).to_int(),
+        {
+          role,
+          content: row.get_text(2),
+          tool_calls,
+          tool_results,
+          tokens: row.get_int(5).to_int(),
+        },
+      ),
+    )
   }
   messages.rev_in_place()
   messages

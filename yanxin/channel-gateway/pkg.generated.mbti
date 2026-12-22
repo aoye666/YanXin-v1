@@ -2,6 +2,7 @@
 package "aoye/yanxin/channel-gateway"
 
 import {
+  "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/ipc",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
@@ -141,13 +142,14 @@ pub struct Gateway {
   router : Router
   runtimes : Map[String, AdapterRuntime]
   sink : async (MessageEvent) -> Unit
+  audit : @audit.AuditLog
   backoff_base_ms : Int32
   max_backoff_ms : Int32
   max_attempts : Int32
 }
 pub fn Gateway::attempts_of(Self, String) -> Int32
 pub fn Gateway::last_error_of(Self, String) -> String
-pub fn Gateway::new(Array[ChannelAccount], Router, async (MessageEvent) -> Unit, backoff_base_ms? : Int32, max_backoff_ms? : Int32, max_attempts? : Int32) -> Self
+pub fn Gateway::new(Array[ChannelAccount], Router, async (MessageEvent) -> Unit, audit~ : @audit.AuditLog, backoff_base_ms? : Int32, max_backoff_ms? : Int32, max_attempts? : Int32) -> Self
 pub async fn Gateway::run(Self, @async.TaskGroup[Unit]) -> Unit
 pub fn Gateway::status_of(Self, String) -> String
 

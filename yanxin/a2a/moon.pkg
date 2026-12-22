@@ -11,6 +11,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
+  "moonbitlang/core/encoding/utf8",
 } for "test"
 
 supported_targets = "+native"

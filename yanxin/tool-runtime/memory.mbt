@@ -3,6 +3,7 @@
 ///
 /// `tool-runtime` 不实现记忆业务，只把调用委托给 `memory` 模块；
 /// 桶与场景由调用方（Agent 运行上下文）注入。
+/// 两个工具都接受 `timeout_ms`（默认 30s）。
 pub fn register_memory_tools(
   registry : ToolRegistry,
   db : @storage.Db,
@@ -18,27 +19,36 @@ pub fn register_memory_tools(
         let query = arg_string(args, "query")
         guard query != "" else { raise tool_error("query 不能为空") }
         let limit = arg_int(args, "limit", default=10)
-        let request = @memory.RecallRequest::new(bucket, scene, query).with_limit(
-          limit,
-        )
-        let hits = @memory.recall(db, request) catch {
-          _ => raise tool_error("记忆召回失败")
-        }
-        let items : Array[Json] = []
-        for hit in hits {
-          items.push(
-            Json::object({
-              "id": Json::number(hit.item.id().to_double()),
-              "kind": Json::string(hit.item.kind().to_string()),
-              "content": Json::string(hit.item.content()),
-              "importance": Json::number(hit.item.importance().to_double()),
-              "score": Json::number(hit.score),
-            }),
+        let timeout_ms = arg_timeout_ms(args)
+        let outcome : Json? = @async.with_timeout_opt(timeout_ms, () => {
+          let request = @memory.RecallRequest::new(bucket, scene, query).with_limit(
+            limit,
           )
+          let hits = @memory.recall(db, request) catch {
+            _ => return err_result("记忆召回失败")
+          }
+          let items : Array[Json] = []
+          for hit in hits {
+            items.push(
+              Json::object({
+                "id": Json::number(hit.item.id().to_double()),
+                "kind": Json::string(hit.item.kind().to_string()),
+                "content": Json::string(hit.item.content()),
+                "importance": Json::number(hit.item.importance().to_double()),
+                "score": Json::number(hit.score),
+              }),
+            )
+          }
+          ok_result(Json::array(items))
+        }) catch {
+          _ => None
         }
-        ok_result(Json::array(items))
+        match outcome {
+          Some(result) => result
+          None => raise tool_error("记忆召回超时（\{timeout_ms}ms）")
+        }
       },
-      parameters="{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
+      parameters="{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"},\"timeout_ms\":{\"type\":\"integer\"}},\"required\":[\"query\"]}",
     ),
   )
   registry.upsert(
@@ -58,25 +68,34 @@ pub fn register_memory_tools(
           @memory.Direct => @memory.Private
           @memory.GroupChat => @memory.Group
         }
-        let item = @memory.write_with_dedupe(
-          db,
-          bucket,
-          kind,
-          content,
-          "tool",
-          visibility,
-          importance~,
-        ) catch {
-          _ => raise tool_error("记忆写入失败")
+        let timeout_ms = arg_timeout_ms(args)
+        let outcome : Json? = @async.with_timeout_opt(timeout_ms, () => {
+          let item = @memory.write_with_dedupe(
+            db,
+            bucket,
+            kind,
+            content,
+            "tool",
+            visibility,
+            importance~,
+          ) catch {
+            _ => return err_result("记忆写入失败")
+          }
+          ok_result(
+            Json::object({
+              "id": Json::number(item.id().to_double()),
+              "kind": Json::string(item.kind().to_string()),
+            }),
+          )
+        }) catch {
+          _ => None
         }
-        ok_result(
-          Json::object({
-            "id": Json::number(item.id().to_double()),
-            "kind": Json::string(item.kind().to_string()),
-          }),
-        )
+        match outcome {
+          Some(result) => result
+          None => raise tool_error("记忆写入超时（\{timeout_ms}ms）")
+        }
       },
-      parameters="{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"importance\":{\"type\":\"integer\"}},\"required\":[\"content\"]}",
+      parameters="{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"importance\":{\"type\":\"integer\"},\"timeout_ms\":{\"type\":\"integer\"}},\"required\":[\"content\"]}",
     ),
   )
 }

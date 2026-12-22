@@ -3,8 +3,10 @@ package "aoye/yanxin/plugin-system"
 
 import {
   "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/process",
   "moonbitlang/core/json",
 }
@@ -12,13 +14,21 @@ import {
 // Values
 pub const HOST_API_VERSION : String = "1"
 
+pub const PLUGIN_ID_BASE : Int32 = 1_000_001
+
+pub let all_capabilities : Array[String]
+
 pub let all_permissions : Array[String]
 
 pub fn backoff_ms(Int32, Int32, Int32) -> Int32
 
-pub async fn boot_plugin(@async.TaskGroup[Unit], Manifest, String, @json.Json) -> PluginProcess raise PluginProcessError
+pub async fn boot_plugin(@async.TaskGroup[Unit], Manifest, String, @json.Json, services? : HostServices?) -> PluginProcess raise PluginProcessError
 
 pub async fn call_tool(PluginProcess, String, @json.Json) -> @json.Json raise PluginProcessError
+
+pub fn check_host_permission(Manifest, String) -> Unit raise PermissionError
+
+pub fn check_rpc_permission(Manifest, String) -> Unit raise PermissionError
 
 pub fn current_platform() -> String
 
@@ -26,21 +36,35 @@ pub fn dangerous_of(Manifest) -> Array[String]
 
 pub async fn dispatch_event(PluginProcess, String, @json.Json) -> Unit raise PluginProcessError
 
+pub async fn handle_host_request(Manifest, HostServices, String, @json.Json) -> HostReply
+
 pub async fn health_plugin(PluginProcess) -> @json.Json raise PluginProcessError
 
-pub async fn init_plugin(PluginProcess, @json.Json) -> Unit raise PluginProcessError
+pub async fn init_plugin(PluginProcess, @json.Json, data_dir? : String, agent_id? : String) -> Array[PluginToolInfo] raise PluginProcessError
 
 pub fn is_dangerous(String) -> Bool
+
+pub async fn list_plugin_tools(PluginProcess) -> Array[PluginToolInfo] raise PluginProcessError
 
 pub fn list_plugins(@storage.Db) -> Array[PluginRecord] raise RegistryError
 
 pub fn parse_manifest(String, String) -> Manifest raise ManifestError
 
+pub fn parse_plugin_tools(@json.Json) -> Array[PluginToolInfo]
+
+pub fn plugin_storage_get(@storage.Db, String, String) -> @json.Json? raise HostError
+
+pub fn plugin_storage_migration() -> @storage.Migration
+
+pub fn plugin_storage_set(@storage.Db, String, String, @json.Json) -> Unit raise HostError
+
 pub fn plugin_system_migration() -> @storage.Migration
 
 pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
 
-pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?) -> PluginProcess raise SupervisorError
+pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?, services? : HostServices?) -> PluginProcess raise SupervisorError
+
+pub fn require_capability(Manifest, String) -> Unit raise PermissionError
 
 pub fn require_permission(Manifest, String) -> Unit raise PermissionError
 
@@ -48,17 +72,21 @@ pub async fn scan_plugins(String) -> ScanResult raise RegistryError
 
 pub fn set_plugin_status(@storage.Db, String, PluginStatus, last_error? : String) -> Unit raise RegistryError
 
-pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String) -> PluginProcess raise PluginProcessError
+pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String, services? : HostServices?) -> PluginProcess raise PluginProcessError
 
 pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
 
 pub async fn stop_plugin(PluginProcess) -> Unit raise PluginProcessError
 
-pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32) -> Unit
+pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, services? : HostServices?, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32) -> Unit
 
 pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
 
 // Errors
+pub(all) suberror HostError {
+  HostError(message~ : String)
+}
+
 pub(all) suberror ManifestError {
   ManifestError(message~ : String)
 }
@@ -69,6 +97,7 @@ pub(all) suberror PermissionError {
 
 pub(all) suberror PluginProcessError {
   PluginProcessError(message~ : String)
+  PermissionDenied(message~ : String)
 }
 
 pub(all) suberror RegistryError {
@@ -80,6 +109,21 @@ pub(all) suberror SupervisorError {
 }
 
 // Types and methods
+pub(all) enum HostReply {
+  Result(@json.Json)
+  Error(String)
+}
+
+pub struct HostServices {
+  db : @storage.Db
+  logger : @log.Logger
+  agent_id : String
+  send_message : async (@json.Json) -> @json.Json
+  memory : (async (String, @json.Json) -> HostReply)?
+}
+pub fn HostServices::agent_id(Self) -> String
+pub fn HostServices::new(@storage.Db, @log.Logger, String, async (@json.Json) -> @json.Json, memory? : (async (String, @json.Json) -> HostReply)?) -> Self
+
 pub struct Manifest {
   id : String
   version : String
@@ -102,18 +146,39 @@ pub fn Manifest::permissions(Self) -> Array[String]
 pub fn Manifest::plugin_type(Self) -> String
 pub fn Manifest::version(Self) -> String
 
+pub struct PluginConnection {
+  conn : @ipc.UdsConn
+  manifest : Manifest
+  services : HostServices?
+  group : @async.TaskGroup[Unit]
+  pending : Map[Int32, @aqueue.Queue[RpcOutcome]]
+  host_queue : @aqueue.Queue[(Int32, String, @json.Json)]
+  write_lock : @async.Mutex
+  mut read_task : @async.Task[Unit]?
+  mut host_task : @async.Task[Unit]?
+  mut next_id : Int32
+  mut closed : Bool
+}
+pub fn PluginConnection::close(Self) -> Unit
+pub async fn PluginConnection::connect(@async.TaskGroup[Unit], String, Manifest, HostServices?) -> Self raise PluginProcessError
+pub fn PluginConnection::is_closed(Self) -> Bool
+pub fn PluginConnection::manifest(Self) -> Manifest
+pub async fn PluginConnection::request(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise PluginProcessError
+
 pub struct PluginProcess {
   manifest : Manifest
   child : @process.Process
-  client : @ipc.IpcClient
+  conn : PluginConnection
   socket_path : String
-  mut next_id : Int32
+  mut tools : Array[PluginToolInfo]
 }
 pub async fn PluginProcess::call(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise PluginProcessError
 pub fn PluginProcess::is_running(Self) -> Bool
 pub fn PluginProcess::manifest(Self) -> Manifest
+pub fn PluginProcess::set_tools(Self, Array[PluginToolInfo]) -> Unit
 pub fn PluginProcess::socket_path(Self) -> String
 pub async fn PluginProcess::stop(Self) -> Unit
+pub fn PluginProcess::tools(Self) -> Array[PluginToolInfo]
 pub async fn PluginProcess::wait(Self) -> Int32
 
 pub struct PluginRecord {
@@ -149,6 +214,23 @@ pub fn PluginSupervisor::new(Manifest) -> Self
 pub fn PluginSupervisor::restarts(Self) -> Int32
 pub fn PluginSupervisor::state(Self) -> PluginStatus
 
+pub struct PluginToolInfo {
+  name : String
+  description : String
+  risk : String
+  parameters : String
+}
+pub fn PluginToolInfo::description(Self) -> String
+pub fn PluginToolInfo::name(Self) -> String
+pub fn PluginToolInfo::parameters(Self) -> String
+pub fn PluginToolInfo::risk(Self) -> String
+
+pub(all) enum RpcOutcome {
+  Result(@json.Json)
+  Error(String)
+  Closed
+}
+
 pub struct ScanResult {
   manifests : Array[Manifest]
   errors : Array[(String, String)]
@@ -157,5 +239,6 @@ pub fn ScanResult::errors(Self) -> Array[(String, String)]
 pub fn ScanResult::manifests(Self) -> Array[Manifest]
 
 // Type aliases
+pub type HostMemoryBackend = async (String, @json.Json) -> HostReply
 
 // Traits

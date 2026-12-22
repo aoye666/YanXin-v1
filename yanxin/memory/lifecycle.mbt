@@ -14,6 +14,27 @@ pub fn write_with_dedupe(
   source_ref~ : String = "",
   dedupe_threshold~ : Double = 0.9,
 ) -> MemoryItem raise MemoryError {
+  let (item, _) = write_with_dedupe_ex(
+    db, bucket, kind, content, source, visibility, importance~, source_ref~, dedupe_threshold~,
+  )
+  item
+}
+
+///|
+/// `write_with_dedupe` 的带归属版本：返回 `(记忆, 是否合并进了已有记忆)`。
+///
+/// 写回流程要区分「新增」与「合并」——合并不该被当成新事实再上报一次。
+pub fn write_with_dedupe_ex(
+  db : @storage.Db,
+  bucket : Bucket,
+  kind : MemoryKind,
+  content : String,
+  source : String,
+  visibility : Visibility,
+  importance~ : Int32 = 50,
+  source_ref~ : String = "",
+  dedupe_threshold~ : Double = 0.9,
+) -> (MemoryItem, Bool) raise MemoryError {
   let existing = list_memories(db, bucket.id(), limit=500) catch { _ => [] }
   let query_vector = hash_embedding(content)
   for item in existing {
@@ -42,10 +63,10 @@ pub fn write_with_dedupe(
           raise memory_error("合并记忆失败：\{message}")
         _ => raise memory_error("合并记忆失败")
       }
-      return item
+      return (item, true)
     }
   }
-  write_memory(
+  let created = write_memory(
     db,
     bucket,
     kind,
@@ -55,6 +76,7 @@ pub fn write_with_dedupe(
     importance~,
     source_ref~,
   )
+  (created, false)
 }
 
 ///|

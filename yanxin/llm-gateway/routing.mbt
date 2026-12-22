@@ -6,6 +6,14 @@ pub struct Route {
 }
 
 ///|
+/// 路由调用失败：带上最后一次尝试的 provider / 上游模型，
+/// 调用方（网关 HTTP 层）用它给失败的那次调用记 usage。
+/// `provider` 为空串表示没有任何候选被真正尝试（例如别名解析不出来）。
+pub(all) suberror RouteFailure {
+  RouteFailure(error~ : LlmError, provider~ : String, model~ : String)
+}
+
+///|
 pub(all) suberror RouteError {
   RouteError(message~ : String)
 }

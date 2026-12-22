@@ -64,9 +64,11 @@ fn nonce() -> String {
 
 ///|
 /// 发一条文本消息，返回远端回复的文本。
+/// `token` 非空时带上 `x-a2a-token` 头（对端要求共享 token 鉴权）。
 pub async fn send_message(
   base_url : String,
   text_value : String,
+  token~ : String = "",
   timeout_ms~ : Int32 = 120000,
 ) -> String raise A2aError {
   let envelope = Json::object({
@@ -77,6 +79,9 @@ pub async fn send_message(
   })
   let headers : Map[@http.CaseInsensitiveString, String] = Map([])
   headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+  if token != "" {
+    headers[@http.CaseInsensitiveString("x-a2a-token")] = token
+  }
   let outcome : A2aCall? = @async.with_timeout_opt(timeout_ms, () => {
     post_rpc(rpc_url(base_url), envelope.stringify(), headers)
   }) catch {
@@ -105,6 +110,22 @@ pub async fn send_message(
     None => raise a2a_error("A2A 响应缺少 result")
   }
   extract_text(result)
+}
+
+///|
+/// 按 `config.yml` 里的远端 Agent 记录发消息（自动带上该 Agent 的 token）。
+/// 控制台注册 A2A 工具时应走这里，而不是只传 base_url。
+pub async fn send_agent_message(
+  agent : A2aAgentConfig,
+  text_value : String,
+  timeout_ms~ : Int32 = 120000,
+) -> String raise A2aError {
+  send_message(
+    agent.base_url,
+    text_value,
+    token=agent.token,
+    timeout_ms=timeout_ms,
+  )
 }
 
 ///|

@@ -1,0 +1,99 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/sidecar"
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const FIRST_HOST_CALL_ID : Int32 = 1_000_001
+
+pub const HOST_CALL_TIMEOUT_MS : Int32 = 5_000
+
+pub const LOG_CALL_TIMEOUT_MS : Int32 = 1_000
+
+pub const PLUGIN_VERSION : String = "0.1.0"
+
+pub const WATCHDOG_TICK_MS : Int32 = 50
+
+pub fn boolean_property(String, String, default? : Bool) -> @json.Json
+
+pub fn config_schema(Array[(String, @json.Json)]) -> @json.Json
+
+pub fn empty_config_schema() -> @json.Json
+
+pub fn integer_property(String, String, default? : Int32, minimum? : Int32?, maximum? : Int32?) -> @json.Json
+
+pub fn json_bool(@json.Json, String, default? : Bool) -> Bool
+
+pub fn json_double(@json.Json, String, default? : Double) -> Double
+
+pub fn json_field(@json.Json, String) -> @json.Json
+
+pub fn json_int(@json.Json, String, default? : Int32) -> Int32
+
+pub fn json_string(@json.Json, String) -> String
+
+pub fn json_string_array(@json.Json, String) -> Array[String]
+
+pub fn plugin_manifest(String, entry~ : String, permissions? : Array[String], capabilities? : Array[String], config_schema? : @json.Json) -> @json.Json
+
+pub async fn[P : Plugin] run(P, String) -> Unit
+
+pub async fn[P : Plugin] run_main(P) -> Unit
+
+pub fn sidecar_error(String) -> SidecarError
+
+pub fn string_array_property(String, String) -> @json.Json
+
+pub fn string_property(String, String, default? : String) -> @json.Json
+
+pub fn strings_json(Array[String]) -> @json.Json
+
+pub fn tools_json(Array[ToolSpec]) -> @json.Json
+
+// Errors
+pub(all) suberror SidecarError {
+  SidecarError(message~ : String)
+}
+
+// Types and methods
+pub struct Background {
+  group : @async.TaskGroup[Unit]
+}
+pub fn Background::spawn(Self, async () -> Unit) -> Unit
+
+pub struct ToolSpec {
+  name : String
+  description : String
+  risk : String
+  parameters : String
+}
+pub fn ToolSpec::name(Self) -> String
+pub fn ToolSpec::new(String, String, risk? : String, parameters? : String) -> Self
+pub fn ToolSpec::risk(Self) -> String
+pub fn ToolSpec::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits
+pub(open) trait Host {
+  async fn log(Self, String, String) -> Unit raise SidecarError
+  async fn storage_get(Self, String) -> @json.Json? raise SidecarError
+  async fn storage_set(Self, String, @json.Json) -> Unit raise SidecarError
+  async fn message_send(Self, String, String, String, String, Int32) -> @json.Json raise SidecarError
+  async fn memory_recall(Self, String, String, String, Int32) -> @json.Json raise SidecarError
+  async fn memory_write(Self, String, String, String, String, String, String) -> @json.Json raise SidecarError
+}
+
+pub(open) trait Plugin {
+  fn manifest(Self) -> @json.Json
+  async fn init(Self, @json.Json, &Host) -> Unit raise SidecarError
+  fn start(Self, Background, &Host) -> Unit raise SidecarError
+  async fn stop(Self) -> Unit
+  fn health(Self) -> @json.Json
+  fn tools(Self) -> Array[ToolSpec]
+  async fn call_tool(Self, String, @json.Json) -> @json.Json raise SidecarError
+  async fn on_event(Self, String, @json.Json) -> @json.Json raise SidecarError
+}

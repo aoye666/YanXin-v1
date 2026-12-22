@@ -2,6 +2,8 @@
 package "aoye/yanxin/llm-gateway"
 
 import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async/http",
   "moonbitlang/core/debug",
@@ -9,6 +11,8 @@ import {
 }
 
 // Values
+pub fn adapter_for(Protocol) -> &ProviderAdapter
+
 pub fn aggregate_deltas(Array[StreamDelta]) -> (String, String, String)
 
 pub fn anthropic_headers(String) -> Map[@http.CaseInsensitiveString, String]
@@ -35,11 +39,17 @@ pub async fn chat_stream(String, String, ChatRequest, String, timeout_ms? : Int3
 
 pub async fn chat_stream_cb(String, String, ChatRequest, String, (String) -> Unit, on_think? : (String) -> Unit, timeout_ms? : Int32, protocol? : String) -> Array[@json.Json] raise LlmError
 
+pub async fn chat_stream_events(String, String, ChatRequest, String, async () -> StreamCtl noraise, async (String) -> StreamCtl noraise, timeout_ms? : Int32, protocol? : String) -> Array[@json.Json] raise LlmError
+
 pub async fn chat_stream_provider_cb(GatewayConfig, (String) -> String, String, String, ChatRequest, (String) -> Unit, on_think? : (String) -> Unit) -> Array[@json.Json] raise LlmError
 
-pub async fn chat_with_retry(GatewayConfig, (String) -> String, String, ChatRequest, max_attempts? : Int32) -> ChatResult raise LlmError
+pub async fn chat_with_retry(GatewayConfig, (String) -> String, String, ChatRequest) -> ChatResult raise LlmError
 
 pub async fn chat_with_route(GatewayConfig, (String) -> String, String, ChatRequest) -> ChatResult raise LlmError
+
+pub async fn chat_with_route_events(GatewayConfig, (String) -> String, String, ChatRequest, async () -> StreamCtl noraise, async (String) -> StreamCtl noraise) -> (Array[@json.Json], String, String) raise RouteFailure
+
+pub async fn chat_with_route_ex(GatewayConfig, (String) -> String, String, ChatRequest) -> (ChatResult, String, String) raise RouteFailure
 
 pub async fn chat_with_route_stream(GatewayConfig, (String) -> String, String, ChatRequest) -> Array[String] raise LlmError
 
@@ -52,6 +62,8 @@ pub fn delta_of(@json.Json) -> StreamDelta
 pub async fn embeddings_once(String, String, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise LlmError
 
 pub async fn embeddings_with_route(GatewayConfig, (String) -> String, String, @json.Json) -> @json.Json raise LlmError
+
+pub async fn embeddings_with_route_ex(GatewayConfig, (String) -> String, String, @json.Json) -> (@json.Json, String, String) raise RouteFailure
 
 pub fn error_from_status(Int32, String, retry_after_ms? : Int32) -> LlmError
 
@@ -74,6 +86,8 @@ pub fn has_model_alias(GatewayConfig, String) -> Bool
 pub fn is_known_protocol(String) -> Bool
 
 pub fn is_retryable_status(Int32) -> Bool
+
+pub fn key_lookup_from_map(Map[String, String]) -> (String) -> String
 
 pub fn known_protocol_names() -> Array[String]
 
@@ -109,11 +123,15 @@ pub fn parse_sse_body(String) -> Array[String]
 
 pub fn parse_sse_line(String) -> String?
 
+pub fn provider_keys_from_lookup(GatewayConfig, (String) -> String?) -> Map[String, String] raise LlmError
+
 pub fn read_usage(@json.Json, String, String) -> (Int32, Int32, Bool)
 
 pub fn read_usage_named(@json.Json, String, String, input_key~ : String, output_key~ : String) -> (Int32, Int32, Bool)
 
 pub fn record_usage(@storage.Db, UsageRecord) -> Unit raise @storage.SqliteError
+
+pub fn record_usage_call(@storage.Db?, UInt64, String, String, String, String, Int32, Int32, String, String) -> Unit
 
 pub fn resolve_route(GatewayConfig, String) -> Route raise RouteError
 
@@ -123,7 +141,11 @@ pub fn stream_sse(Array[String], String) -> String
 
 pub fn summarize_usage(@storage.Db, where_clause? : String) -> (Int64, Int64, Int64) raise @storage.SqliteError
 
+pub fn usage_by(@storage.Db, String, UsageQuery) -> Array[UsageGroup] raise @storage.SqliteError
+
 pub fn usage_migration() -> @storage.Migration
+
+pub fn usage_summary(@storage.Db, UsageQuery) -> UsageSummary raise @storage.SqliteError
 
 pub fn usage_tokens(Map[String, @json.Json], String, String, input_key~ : String, output_key~ : String) -> (Int32, Int32, Bool)
 
@@ -148,6 +170,10 @@ pub fn LlmError::retryable(Self) -> Bool
 
 pub(all) suberror RouteError {
   RouteError(message~ : String)
+}
+
+pub(all) suberror RouteFailure {
+  RouteFailure(error~ : LlmError, provider~ : String, model~ : String)
 }
 
 // Types and methods
@@ -180,6 +206,7 @@ pub struct GatewayConfig {
   governance : Governance
   listen_host : String
   listen_port : Int32
+  limiters : Map[String, RateLimiter]
 }
 
 pub struct Governance {
@@ -187,19 +214,36 @@ pub struct Governance {
   timeout_ms : Int32
   max_concurrency : Int32
   retry_base_ms : Int32
+  rate_window_ms : Int32
 }
 
 pub struct Limiter {
   max : Int32
   mut current : Int32
 }
-pub async fn Limiter::acquire(Self, poll_ms? : Int32) -> Unit
+pub async fn Limiter::acquire(Self, poll_ms? : Int32) -> Unit noraise
 pub fn Limiter::current(Self) -> Int32
 pub fn Limiter::has_capacity(Self) -> Bool
 pub fn Limiter::max(Self) -> Int32
 pub fn Limiter::new(Int32) -> Self
 pub fn Limiter::release(Self) -> Unit
 pub fn Limiter::try_acquire(Self) -> Bool
+
+pub struct LlmService {
+  config : GatewayConfig
+  key_lookup : (String) -> String
+  db : @storage.Db?
+  limiter : Limiter
+  logger : @log.Logger?
+}
+pub async fn LlmService::chat(Self, String, ChatRequest, agent_id? : String, task_id? : String) -> ChatResult raise LlmError
+pub fn LlmService::config(Self) -> GatewayConfig
+pub async fn LlmService::embed(Self, String, @json.Json, agent_id? : String, task_id? : String) -> @json.Json raise LlmError
+pub async fn LlmService::handle_http(Self, @http.Request, @http.ServerConnection) -> Unit
+pub async fn LlmService::handle_ipc(Self, String, @json.Json) -> @json.Json noraise
+pub fn LlmService::models(Self) -> @json.Json
+pub fn LlmService::new(GatewayConfig, (String) -> String, db? : @storage.Db?, logger? : @log.Logger?) -> Self
+pub async fn LlmService::serve_ipc(Self, String, queue_limit? : Int32) -> Unit raise @ipc.IpcError
 
 pub struct ModelAlias {
   alias_name : String
@@ -225,7 +269,20 @@ pub struct ProviderConfig {
   key_ref : String
   models : Array[String]
   protocol : String
+  rate_limit : Int32
 }
+
+pub struct RateLimiter {
+  max_requests : Int32
+  window_ms : Int32
+  mut timestamps : Array[UInt64]
+}
+pub async fn RateLimiter::acquire(Self, poll_ms? : Int32) -> Unit noraise
+pub fn RateLimiter::inflight(Self) -> Int32
+pub fn RateLimiter::max_requests(Self) -> Int32
+pub fn RateLimiter::new(Int32, window_ms? : Int32) -> Self
+pub fn RateLimiter::try_acquire(Self) -> Bool
+pub fn RateLimiter::window_ms(Self) -> Int32
 
 pub struct Route {
   alias_name : String
@@ -239,12 +296,39 @@ pub(all) enum RouteKind {
   NotFound(String)
 }
 
+pub(all) enum StreamCtl {
+  Continue
+  Stop
+}
+
 pub struct StreamDelta {
   content : String
   reasoning : String
   tool_call_json : String
   finish_reason : String
 }
+
+pub(all) struct UsageGroup {
+  key : String
+  requests : Int64
+  ok_requests : Int64
+  failed_requests : Int64
+  input_tokens : Int64
+  output_tokens : Int64
+  total_duration_ms : Int64
+  failure_rate : Double
+  avg_duration_ms : Double
+}
+
+pub(all) struct UsageQuery {
+  agent_id : String
+  task_id : String
+  model : String
+  provider : String
+  since_ms : Int64?
+  until_ms : Int64?
+}
+pub fn UsageQuery::new(agent_id? : String, task_id? : String, model? : String, provider? : String, since_ms? : Int64?, until_ms? : Int64?) -> Self
 
 pub(all) struct UsageRecord {
   at_ms : Int64
@@ -259,6 +343,26 @@ pub(all) struct UsageRecord {
   error_code : String
 }
 
+pub(all) struct UsageSummary {
+  requests : Int64
+  ok_requests : Int64
+  failed_requests : Int64
+  input_tokens : Int64
+  output_tokens : Int64
+  total_duration_ms : Int64
+  failure_rate : Double
+  avg_duration_ms : Double
+}
+
 // Type aliases
 
 // Traits
+pub trait ProviderAdapter {
+  fn protocol_name(Self) -> String
+  fn chat_endpoint(Self, String, String, ChatRequest, String, Bool) -> (String, Map[@http.CaseInsensitiveString, String], String)
+  fn parse_reply(Self, @json.Json, String) -> ChatResult raise LlmError
+  fn normalize_stream_payload(Self, String) -> String?
+  fn models_endpoint(Self, String) -> String
+  fn models_auth_headers(Self, String) -> Map[@http.CaseInsensitiveString, String]
+  fn parse_models_reply(Self, @json.Json) -> Array[String]
+}

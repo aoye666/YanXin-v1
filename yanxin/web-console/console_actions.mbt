@@ -66,6 +66,7 @@ pub async fn create_task(app : ConsoleApp, body : Json) -> ActionOutcome {
     _ => return ActionErr("创建任务失败")
   }
   append_log(app.data_dir, "info", "task", "创建任务：" + task.id())
+  publish_task_event(app, task.id(), task.state().to_string())
   ActionOk(
     Json::object({
       "id": Json::string(task.id()),
@@ -84,6 +85,7 @@ pub fn cancel_task(app : ConsoleApp, body : Json) -> ActionOutcome {
     _ =>
       return ActionErr("取消失败：任务不存在或状态不允许取消")
   }
+  publish_task_event(app, id, "cancelled")
   ActionOk(
     Json::object({ "id": Json::string(id), "state": Json::string("cancelled") }),
   )

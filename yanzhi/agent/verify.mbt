@@ -67,43 +67,51 @@ pub async fn verify(data_dir : String) -> Array[CheckResult] {
     ),
   )
   let world_path = root + "/world.yml"
-  let world_ok = if fs_exists(world_path) {
+  let (world_ok, world_detail) = if fs_exists(world_path) {
     let data = @fs.read_file(world_path) catch { _ => @utf8.encode("") }
     let text = data.text() catch { _ => "" }
     let parsed = @json.parse(text) catch { _ => Json::null() }
-    match parsed {
-      Object(_) => true
+    let valid = try {
+      let _ = @world.parse_world(parsed) catch { e => raise e }
+      true
+    } catch {
       _ => false
     }
+    if valid {
+      (true, "可被 world 插件解析")
+    } else {
+      (false, "不是合法的世界定义（world 插件解析失败）")
+    }
   } else {
-    false
+    (false, "缺失 " + world_path)
   }
-  results.push(
-    check(
-      world_ok,
-      "world_yml",
-      if world_ok {
-        "可解析"
-      } else {
-        "缺失或不是合法 JSON"
-      },
-    ),
-  )
+  results.push(check(world_ok, "world_yml", world_detail))
   let manifest = builtin_manifest()
   for plugin in manifest.plugins {
-    let marker = data_dir + "/" + plugin.path + "/manifest.json"
-    let found = fs_exists(marker)
-    results.push(
-      check(
-        found,
-        "plugin:" + plugin.id,
-        if found {
-          "ok"
-        } else {
-          "缺少 " + marker
-        },
-      ),
-    )
+    let plugin_dir = data_dir + "/" + plugin.path
+    let marker = plugin_dir + "/manifest.json"
+    let (found_ok, detail) = if fs_exists(marker) {
+      let data = @fs.read_file(marker) catch { _ => @utf8.encode("") }
+      let text = data.text() catch { _ => "" }
+      let outcome = try {
+        Ok(@plugin-system.parse_manifest(text, plugin_dir))
+      } catch {
+        @plugin-system.ManifestError::ManifestError(message~) => Err(message)
+        _ => Err("manifest 校验失败")
+      }
+      match outcome {
+        Ok(parsed) =>
+          if parsed.id() == plugin.id {
+            (true, "ok")
+          } else {
+            (false, "manifest id 不匹配：期望 \{plugin.id}，实际 \{parsed.id()}")
+          }
+        Err(message) => (false, "manifest 不合法：" + message)
+      }
+    } else {
+      (false, "缺少 " + marker)
+    }
+    results.push(check(found_ok, "plugin:" + plugin.id, detail))
   }
   let modes = @agent-engine.builtin_modes()
   let names = modes.map(fn(mode) { mode.kind().to_string() })

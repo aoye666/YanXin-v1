@@ -216,6 +216,10 @@ pub fn write_memory(
       raise memory_error("写入记忆索引失败：\{message}")
     _ => raise memory_error("写入记忆索引失败")
   }
+  // 向量索引：失败不阻断写入（召回会退化成 FTS / 关键词）。
+  index_embedding(db, id, content) catch {
+    _ => ()
+  }
   {
     id,
     bucket_id: bucket.id(),

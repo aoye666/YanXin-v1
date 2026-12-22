@@ -457,12 +457,32 @@ pub async fn list_installed_plugins(data_dir : String) -> Array[Json] {
     let has_bin = @fs.exists(plugins_dir + "/" + entry + "/bin") catch {
       _ => false
     }
+    let config_schema = match fields.get("configSchema") {
+      Some(value) => value.stringify()
+      None => "{}"
+    }
+    let config = match fields.get("config") {
+      Some(value) => value
+      None => Json::object(Map([]))
+    }
     out.push(
       Json::object({
         "id": Json::string(entry),
         "package": Json::string(text_of(fields, "package")),
+        "version": Json::string(text_of(fields, "version")),
         "enabled": Json::boolean(enabled),
+        "status": Json::string("inactive"),
         "has_sidecar": Json::boolean(has_bin),
+        "permissions": match fields.get("permissions") {
+          Some(Array(items)) => Json::array(items)
+          _ => Json::array([])
+        },
+        "capabilities": match fields.get("capabilities") {
+          Some(Array(items)) => Json::array(items)
+          _ => Json::array([])
+        },
+        "config_schema": Json::string(config_schema),
+        "config": config,
         "path": Json::string(manifest),
       }),
     )
@@ -536,17 +556,18 @@ pub async fn append_log(
       "module": Json::string(module_name),
       "message": Json::string(message),
       "at": Json::number(@env.now().to_double()),
-    }).stringify() +
-    "\n"
+    })
   let _ = @fs.write_file(
     path,
-    @utf8.encode(line),
+    @utf8.encode(line.stringify() + "\n"),
     append=true,
     create_mode=@fs.CreateMode::OpenOrCreate,
     permission=384,
   ) catch {
     _ => ()
   }
+  // 实时日志流：SSE `/api/events/logs` 订阅的就是这条事件。
+  ignore(sse_hub_for(data_dir).publish("logs", "log", line))
 }
 
 ///|

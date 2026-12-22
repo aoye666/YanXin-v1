@@ -1004,9 +1004,13 @@ async fn send_simple_response(
 }
 
 ///|
-/// SSE 端点：认证后发送 `text/event-stream`，先发 connected 再发心跳。
+/// SSE 端点：认证后发送 `text/event-stream`，订阅真实事件源并持续推送。
 ///
-/// 第一版是骨架：真实日志 / 任务 / 聊天事件源待接入 `SseHub`。
+/// - `logs`：`append_log` 每次写日志都会 publish；
+/// - `tasks` / `tasks:<id>`：任务创建 / 取消事件；
+/// - `chat` / `chat:<session>`：对话 user / delta / think / done 事件。
+///
+/// 15 秒无事件发一次心跳；客户端断开后写失败即退出，defer 清理订阅。
 async fn serve_sse(
   app : ConsoleApp,
   request : @http.Request,
@@ -1025,20 +1029,20 @@ async fn serve_sse(
     send_simple_response(sc, 401, json_error("unauthorized").stringify())
     return
   }
+  let channel = sse_channel_for_path(request.path)
+  let hub = sse_hub_for(app.data_dir)
+  let subscriber = hub.subscribe(channel)
+  let queue : @aqueue.Queue[String] = @aqueue.Queue(kind=@aqueue.Kind::Unbounded)
+  hub.attach(channel, subscriber, queue)
+  defer {
+    hub.detach(channel, subscriber)
+    hub.unsubscribe(channel, subscriber)
+  }
   let headers : @http.Headers = Map([])
   headers[@http.CaseInsensitiveString("Content-Type")] = "text/event-stream"
   headers[@http.CaseInsensitiveString("Cache-Control")] = "no-cache"
   sc.send_response(200, "OK", extra_headers=headers) catch {
     _ => return
-  }
-  let channel = if request.path.contains("logs") {
-    "logs"
-  } else if request.path.contains("tasks") {
-    "tasks"
-  } else if request.path.contains("chat") {
-    "chat"
-  } else {
-    "logs"
   }
   sc.write(
     @utf8.encode(
@@ -1048,19 +1052,34 @@ async fn serve_sse(
       ),
     ),
   ) catch {
-    _ => ()
+    _ => return
   }
-  for i = 0; i < 3; i = i + 1 {
-    @async.sleep(50)
-    sc.write(
-      @utf8.encode(
-        format_sse(
-          "heartbeat",
-          Json::object({ "n": Json::number(i.to_double()) }),
-        ),
-      ),
-    ) catch {
-      _ => break
+  sc.flush() catch { _ => return }
+  let mut beat = 0
+  for ;; {
+    let incoming : String? = @async.with_timeout_opt(15_000, () => {
+      queue.get() catch {
+        _ => ""
+      }
+    })
+    match incoming {
+      Some(frame) if frame != "" => {
+        sc.write(@utf8.encode(frame)) catch { _ => break }
+        sc.flush() catch { _ => break }
+      }
+      Some(_) => break
+      None => {
+        beat = beat + 1
+        sc.write(
+          @utf8.encode(
+            format_sse(
+              "heartbeat",
+              Json::object({ "n": Json::number(beat.to_double()) }),
+            ),
+          ),
+        ) catch { _ => break }
+        sc.flush() catch { _ => break }
+      }
     }
   }
   sc.end_response() catch {
@@ -1282,6 +1301,7 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
     Post => read_request_body(sc)
     Put => read_request_body(sc)
     Patch => read_request_body(sc)
+    Delete => read_request_body(sc)
     _ => ""
   }
   let result = handle_http_request(

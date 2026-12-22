@@ -38,6 +38,10 @@ pub fn build_chat_body(request : ChatRequest, model : String) -> Json {
   }
   if request.stream {
     fields["stream"] = Json::boolean(true)
+    // 让上游在最后一个分片里带 usage；没带时网关按估算记账。
+    fields["stream_options"] = Json::object({
+      "include_usage": Json::boolean(true),
+    })
   }
   Json::object(fields)
 }
@@ -168,9 +172,9 @@ pub async fn chat_once(
   timeout_ms~ : Int32 = 60000,
   protocol~ : String = "openai",
 ) -> ChatResult raise LlmError {
-  let proto = Protocol::parse(protocol)
-  let (url, headers, body) = chat_endpoint(
-    proto, base_url, api_key, request, model,
+  let adapter = adapter_for(Protocol::parse(protocol))
+  let (url, headers, body) = adapter.chat_endpoint(
+    base_url, api_key, request, model, false,
   )
   let outcome = http_post_json(url, headers, body, timeout_ms) catch {
     _ =>
@@ -198,7 +202,7 @@ pub async fn chat_once(
       )
   }
   let prompt_text = Json::array(request.messages).stringify()
-  parse_reply(proto, parsed, prompt_text)
+  adapter.parse_reply(parsed, prompt_text)
 }
 
 ///|
@@ -213,14 +217,13 @@ pub async fn chat_stream(
   timeout_ms~ : Int32 = 60000,
   protocol~ : String = "openai",
 ) -> Array[String] raise LlmError {
-  let proto = Protocol::parse(protocol)
-  let (url, headers, body) = chat_endpoint(
-    proto,
+  let adapter = adapter_for(Protocol::parse(protocol))
+  let (url, headers, body) = adapter.chat_endpoint(
     base_url,
     api_key,
     request,
     model,
-    stream=true,
+    true,
   )
   let outcome = http_post_json(url, headers, body, timeout_ms) catch {
     _ =>
@@ -241,7 +244,7 @@ pub async fn chat_stream(
   }
   let out : Array[String] = []
   for payload in parse_sse_body(text) {
-    match normalize_stream_payload(proto, payload) {
+    match adapter.normalize_stream_payload(payload) {
       Some(value) => out.push(value)
       None => ()
     }

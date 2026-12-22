@@ -66,14 +66,16 @@ pub async fn supervise_plugin(
   manifest : Manifest,
   data_dir : String,
   config : Json,
+  services~ : HostServices? = None,
   max_restarts~ : Int32 = 5,
   base_delay_ms~ : Int32 = 500,
   max_delay_ms~ : Int32 = 30_000,
 ) -> Unit {
   let mut restarts : Int32 = 0
   for ;; {
-    let proc = boot_plugin(group, manifest, data_dir, config) catch {
-      PluginProcessError::PluginProcessError(message~) => {
+    let proc = boot_plugin(group, manifest, data_dir, config, services~) catch {
+      PluginProcessError::PluginProcessError(message~)
+      | PluginProcessError::PermissionDenied(message~) => {
         restarts = restarts + 1
         set_plugin_status(db, manifest.id(), Degraded, last_error=message) catch {
           _ => ()
@@ -132,11 +134,12 @@ pub async fn reload_plugin(
   data_dir : String,
   config : Json,
   old : PluginProcess?,
+  services~ : HostServices? = None,
 ) -> PluginProcess raise SupervisorError {
   set_plugin_status(db, manifest.id(), Starting) catch {
     _ => ()
   }
-  let new_proc = boot_plugin(group, manifest, data_dir, config) catch {
+  let new_proc = boot_plugin(group, manifest, data_dir, config, services~) catch {
     _ =>
       // 新进程失败：旧进程保持运行
       raise supervisor_error(

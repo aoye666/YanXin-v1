@@ -102,14 +102,17 @@ pub fn estimate_message_tokens(message : Message) -> Int32 {
 ///|
 /// 工具结果截断：超过 `max_tokens` 时保留头部并标注 `[truncated]`。
 ///
-/// 返回 `(截断后的结果, 是否被截断)`。
+/// 返回 `(截断后的结果, 是否被截断)`。截断后是一个带
+/// `truncated` / `original_chars` / `original_tokens` / `preview` 的对象，
+/// `preview` 末尾带 `…[truncated]`，模型能看出这不是完整结果。
 pub fn truncate_tool_result(result : Json, max_tokens~ : Int32) -> (Json, Bool) {
   let text = result.stringify()
-  if @llm-gateway.estimate_tokens(text) <= max_tokens {
+  let tokens = @llm-gateway.estimate_tokens(text)
+  if tokens <= max_tokens {
     return (result, false)
   }
   // 按 token 上限反推字符数（保守按 1 token ≈ 2 字符截断）。
-  let limit : Int32 = max_tokens * 2
+  let limit : Int32 = if max_tokens > 0 { max_tokens * 2 } else { 0 }
   let preview = StringBuilder()
   let mut count : Int32 = 0
   for ch in text {
@@ -119,10 +122,12 @@ pub fn truncate_tool_result(result : Json, max_tokens~ : Int32) -> (Json, Bool) 
     preview.write_char(ch)
     count = count + 1
   }
+  preview.write_string("\n…[truncated]")
   (
     Json::object({
       "truncated": Json::boolean(true),
       "original_chars": Json::number(text.length().to_double()),
+      "original_tokens": Json::number(tokens.to_double()),
       "preview": Json::string(preview.to_string()),
     }),
     true,

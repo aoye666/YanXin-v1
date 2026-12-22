@@ -23,3 +23,11 @@ jobs:
         with:
           name: yanxin-linux-x64
           path: dist/
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build docker image
+        run: docker build -f ops-distribution/docker/Dockerfile -t yanxin:ci .
+      - name: Smoke test docker image
+        run: docker run --rm yanxin:ci version

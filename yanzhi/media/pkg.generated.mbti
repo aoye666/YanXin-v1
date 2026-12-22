@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn build_manifest() -> @json.Json
+
 pub fn build_vision_request(String, model? : String) -> @json.Json
 
 pub fn builtin_stickers() -> Array[Sticker]

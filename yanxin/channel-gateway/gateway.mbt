@@ -40,6 +40,7 @@ pub struct Gateway {
   router : Router
   runtimes : Map[String, AdapterRuntime]
   sink : EventSink
+  audit : @audit.AuditLog
   backoff_base_ms : Int32
   max_backoff_ms : Int32
   max_attempts : Int32
@@ -50,6 +51,7 @@ pub fn Gateway::new(
   accounts : Array[ChannelAccount],
   router : Router,
   sink : EventSink,
+  audit~ : @audit.AuditLog,
   backoff_base_ms~ : Int32 = 1000,
   max_backoff_ms~ : Int32 = 60_000,
   max_attempts~ : Int32 = 0,
@@ -69,6 +71,7 @@ pub fn Gateway::new(
     router,
     runtimes,
     sink,
+    audit,
     backoff_base_ms,
     max_backoff_ms,
     max_attempts,
@@ -194,7 +197,29 @@ async fn Gateway::connect_and_read(
           _ => ()
         }
       }
-      None => ()
+      None => {
+        // 解析失败不能静默丢：写审计（含原始载荷预览与账号/协议），
+        // 同时留下 last_error，状态查询能看到这个账号出过解析错误。
+        runtime.last_error = "消息解析失败"
+        let preview = if text.length() > 500 {
+          text[:500].to_owned()
+        } else {
+          text
+        }
+        @audit.AuditLog::append(
+          self.audit,
+          Json::object({
+            "event": Json::string("channel.parse_failed"),
+            "account_id": Json::string(account.id),
+            "protocol": Json::string(account.protocol),
+            "raw_preview": Json::string(preview),
+            "raw_chars": Json::number(text.length().to_double()),
+            "at_ms": Json::number(@env.now().to_double()),
+          }),
+        ) catch {
+          _ => ()
+        }
+      }
     }
   }
 }

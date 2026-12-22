@@ -1,11 +1,16 @@
 import {
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/memory",
+  "aoye/yanxin/plugin-system",
+  "aoye/yanzhi/sidecar",
+  "moonbitlang/async",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 import {
+  "aoye/yanzhi/testkit",
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/core/json",

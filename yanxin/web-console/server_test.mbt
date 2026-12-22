@@ -241,9 +241,12 @@ async test "server：handle_http_request 解析 POST body 登录" {
 }
 
 ///|
-async test "server：SSE 端点认证并返回事件流" {
+async test "server：SSE 认证后订阅真实日志事件" {
   let db = temp_db("sse")
-  let app = @web-console.ConsoleApp::new(db)
+  let dir = @fs.tmpdir(prefix="yanxin-console-sse-") catch {
+    _ => fail("建临时目录失败")
+  }
+  let app = @web-console.ConsoleApp::new(db, data_dir=dir)
   app.auth.set_admin("admin", "pw") catch {
     _ => fail("设置管理员失败")
   }
@@ -261,15 +264,53 @@ async test "server：SSE 端点认证并返回事件流" {
     @async.sleep(50)
     let headers : @http.Headers = Map([])
     headers[@http.CaseInsensitiveString("cookie")] = "yanxin_session=" + token
-    let (response, body) = @http.get(
+    let (response, reader) = @http.get_stream(
       "http://127.0.0.1:\{port}/api/events/logs",
       headers~,
     ) catch {
       _ => fail("SSE 请求失败")
     }
     assert_eq(response.code, 200)
-    assert_true(body.text().contains("event: connected"))
+    let mut transcript = ""
+    for ;; {
+      let line = reader.read_until("\n") catch { _ => break }
+      match line {
+        None => break
+        Some(raw) => {
+          transcript = transcript + raw
+          if transcript.contains("event: connected") {
+            break
+          }
+        }
+      }
+    }
+    assert_true(transcript.contains("event: connected"))
+    // 真实事件源：append_log 写入后会 publish 到 logs 频道
+    @web-console.append_log(dir, "info", "test", "sse-真正事件") catch {
+      _ => ()
+    }
+    let mut got_log = false
+    for _i = 0; _i < 20; _i = _i + 1 {
+      let line = reader.read_until("\n") catch { _ => break }
+      match line {
+        None => break
+        Some(raw) => {
+          transcript = transcript + raw
+          if transcript.contains("sse-真正事件") && transcript.contains("event: log") {
+            got_log = true
+            break
+          }
+        }
+      }
+    }
+    assert_true(got_log)
+    reader.close()
   })
+  // 客户端断开 / 任务组结束后订阅被清理，服务端不泄漏订阅者
+  assert_eq(@web-console.sse_hub_for(dir).subscriber_count("logs"), 0)
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
 }
 
 ///|

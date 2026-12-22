@@ -6,6 +6,7 @@ pub struct ProviderConfig {
   key_ref : String
   models : Array[String]
   protocol : String
+  rate_limit : Int32
 }
 
 ///|
@@ -22,6 +23,7 @@ pub struct Governance {
   timeout_ms : Int32
   max_concurrency : Int32
   retry_base_ms : Int32
+  rate_window_ms : Int32
 }
 
 ///|
@@ -31,6 +33,7 @@ pub struct GatewayConfig {
   governance : Governance
   listen_host : String
   listen_port : Int32
+  limiters : Map[String, RateLimiter]
 }
 
 ///|
@@ -144,7 +147,15 @@ pub fn parse_gateway_config(
           Some(String(value)) if value != "" => value
           _ => "openai"
         }
-        providers.push({ name, base_url, key_ref, models, protocol, })
+        let rate_limit = int_field(fields, "rate_limit", path, 0)
+        providers.push({
+          name,
+          base_url,
+          key_ref,
+          models,
+          protocol,
+          rate_limit,
+        })
       }
     None => raise config_error("llm.providers", "缺少字段")
   }
@@ -188,6 +199,9 @@ pub fn parse_gateway_config(
     retry_base_ms: int_field(
       governance_map, "retry_base_ms", "llm.governance", 500,
     ),
+    rate_window_ms: int_field(
+      governance_map, "rate_limit_window_ms", "llm.governance", 60000,
+    ),
   }
   let gateway_map = match object_field(map, "gateway") {
     Some(value) => value
@@ -198,7 +212,22 @@ pub fn parse_gateway_config(
     _ => "127.0.0.1"
   }
   let listen_port = int_field(gateway_map, "port", "gateway", 38100)
-  { providers, aliases, governance, listen_host, listen_port, }
+  // 每个 provider 一把限流器（rate_limit > 0 才建；0 表示不限流）。
+  let limiters : Map[String, RateLimiter] = Map([])
+  let window = if governance.rate_window_ms < 1 {
+    60000
+  } else {
+    governance.rate_window_ms
+  }
+  for provider in providers {
+    if provider.rate_limit > 0 {
+      limiters[provider.name] = RateLimiter::new(
+        provider.rate_limit,
+        window_ms=window,
+      )
+    }
+  }
+  { providers, aliases, governance, listen_host, listen_port, limiters }
 }
 
 ///|

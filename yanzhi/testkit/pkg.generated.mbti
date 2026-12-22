@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "aoye/yanzhi/testkit"
+
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanzhi/sidecar",
+  "moonbitlang/async",
+  "moonbitlang/async/cond_var",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct FakeCore {
+  conn : @ipc.UdsConn
+  write_lock : @async.Mutex
+  results : Map[Int32, @json.Json]
+  errors : Map[Int32, String]
+  cond : @cond_var.Cond
+  mut next_id : Int32
+  mut closed : Bool
+  host_calls : Array[(String, @json.Json)]
+  storage : Map[String, @json.Json]
+  mut answer_host : Bool
+  mut memory_id : Int32
+  mut send_ok : Bool
+}
+pub async fn FakeCore::boot(Self, @json.Json, @json.Json) -> @json.Json
+pub async fn FakeCore::call(Self, String, @json.Json) -> Result[@json.Json, String]
+pub async fn FakeCore::call_tool(Self, String, @json.Json) -> @json.Json
+pub fn FakeCore::close(Self) -> Unit
+pub async fn FakeCore::connect(@async.TaskGroup[Unit], String, wait_ms? : Int32) -> Self
+pub async fn FakeCore::dispatch(Self, String, @json.Json) -> @json.Json
+pub async fn FakeCore::health(Self) -> @json.Json
+pub fn FakeCore::host_call_count(Self, String) -> Int32
+pub fn FakeCore::host_calls(Self) -> Array[(String, @json.Json)]
+pub async fn FakeCore::list_tools(Self) -> @json.Json
+pub async fn FakeCore::request(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json
+pub fn FakeCore::set_answer_host(Self, Bool) -> Unit
+pub fn FakeCore::set_send_ok(Self, Bool) -> Unit
+pub async fn FakeCore::stop(Self) -> @json.Json
+pub fn FakeCore::stored(Self, String) -> @json.Json?
+
+pub struct RecordingHost {
+  logs : Array[(String, String)]
+  storage : Map[String, @json.Json]
+  sent : Array[@json.Json]
+  memories : Array[@json.Json]
+  recalls : Array[@json.Json]
+  mut recall_result : @json.Json
+  mut send_result : @json.Json
+  mut memory_id : Int32
+  mut fail_memory_write : Bool
+  mut fail_storage : Bool
+  mut fail_send : Bool
+}
+pub fn RecordingHost::as_host(Self) -> &@sidecar.Host
+pub fn RecordingHost::logs(Self) -> Array[(String, String)]
+pub fn RecordingHost::memories(Self) -> Array[@json.Json]
+pub fn RecordingHost::new() -> Self
+pub fn RecordingHost::preset_storage(Self, String, @json.Json) -> Unit
+pub fn RecordingHost::recalls(Self) -> Array[@json.Json]
+pub fn RecordingHost::sent(Self) -> Array[@json.Json]
+pub fn RecordingHost::set_fail_memory_write(Self, Bool) -> Unit
+pub fn RecordingHost::set_fail_send(Self, Bool) -> Unit
+pub fn RecordingHost::set_fail_storage(Self, Bool) -> Unit
+pub fn RecordingHost::set_recall_result(Self, @json.Json) -> Unit
+pub fn RecordingHost::set_send_result(Self, @json.Json) -> Unit
+pub fn RecordingHost::stored(Self, String) -> @json.Json?
+pub impl @sidecar.Host for RecordingHost
+
+// Type aliases
+
+// Traits

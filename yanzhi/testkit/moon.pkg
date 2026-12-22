@@ -1,0 +1,11 @@
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanzhi/sidecar",
+  "moonbitlang/async",
+  "moonbitlang/async/cond_var",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "+native"

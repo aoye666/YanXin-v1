@@ -56,6 +56,8 @@ pub struct LoopConfig {
   /// 非空时直接用「上游 + 模型」，不经过别名路由（控制台模型选择器用）。
   provider_name : String
   model_name : String
+  /// 单个工具结果保留的最大 token 数；`<= 0` 表示不截断。
+  tool_result_max_tokens : Int32
 }
 
 ///|
@@ -66,6 +68,7 @@ pub fn LoopConfig::new(model_alias : String) -> LoopConfig {
     max_turns: 8,
     provider_name: "",
     model_name: "",
+    tool_result_max_tokens: 4096,
   }
 }
 
@@ -93,6 +96,20 @@ pub fn LoopConfig::with_max_turns(
   max_turns : Int32,
 ) -> LoopConfig {
   { ..self, max_turns, }
+}
+
+///|
+/// 单条工具结果的 token 上限（超过会被截断并标注 `[truncated]`）。
+pub fn LoopConfig::with_tool_result_max_tokens(
+  self : LoopConfig,
+  tool_result_max_tokens : Int32,
+) -> LoopConfig {
+  { ..self, tool_result_max_tokens, }
+}
+
+///|
+pub fn LoopConfig::tool_result_max_tokens(self : LoopConfig) -> Int32 {
+  self.tool_result_max_tokens
 }
 
 ///|
@@ -179,12 +196,15 @@ pub fn parse_tool_call(
 ///
 /// 流程：
 /// 1. 把用户输入落库；
-/// 2. 组装上下文（人格 + 模式 + 历史，受预算裁剪）；
+/// 2. 组装上下文（人格 + 模式 + 相关记忆 + 历史，受预算裁剪）；
 /// 3. 循环调模型：有 `tool_calls` 就逐个过审批门、执行、把结果落库；
 /// 4. 没有工具调用时返回最终回复。
 ///
 /// 审批门只做「放行 / 待批准 / 拒绝」判定，不执行操作；被拒绝的工具调用作为
 /// 一条 `tool` 消息写回，模型能看到拒绝原因。
+///
+/// `memory` 由调用方（memory 模块 / 渠道层）召回后传入，作为 system 消息
+/// 注入上下文；`audit` 传入时，Write / Dangerous 级别的工具调用会写审计。
 pub async fn run_once(
   db : @storage.Db,
   gateway : @llm-gateway.GatewayConfig,
@@ -196,6 +216,8 @@ pub async fn run_once(
   tools : Map[String, RegisteredTool],
   user_input : String,
   config : LoopConfig,
+  memory~ : Array[Message] = [],
+  audit~ : @audit.AuditLog? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -214,7 +236,7 @@ pub async fn run_once(
     ContextInput::new(
       persona=persona_messages,
       mode_prompt=mode.prompt(),
-      memory=[],
+      memory~,
       history~,
       budget_tokens=config.budget_tokens,
     ),
@@ -231,11 +253,12 @@ pub async fn run_once(
     let request = @llm-gateway.ChatRequest::new(config.model_alias).with_messages(
       openai_messages.copy(),
     )
-    let result = if config.provider_name != "" {
+    let started_ms = @env.now()
+    let (result, used_provider, used_model) = if config.provider_name != "" {
       let provider = @llm-gateway.find_provider(gateway, config.provider_name) catch {
         _ => raise loop_error("模型调用失败")
       }
-      @llm-gateway.chat_once(
+      let result = @llm-gateway.chat_once(
         provider.base_url,
         key_lookup(provider.key_ref),
         request,
@@ -243,18 +266,56 @@ pub async fn run_once(
         timeout_ms=gateway.governance.timeout_ms,
         protocol=provider.protocol,
       ) catch {
-        _ => raise loop_error("模型调用失败")
+        error => {
+          record_llm_call(
+            db,
+            agent,
+            config.provider_name,
+            config.model_name,
+            0,
+            0,
+            started_ms,
+            "error",
+            @llm-gateway.LlmError::error_code(error),
+          )
+          raise loop_error("模型调用失败")
+        }
       }
+      (result, config.provider_name, config.model_name)
     } else {
-      @llm-gateway.chat_with_route(
+      @llm-gateway.chat_with_route_ex(
         gateway,
         key_lookup,
         config.model_alias,
         request,
       ) catch {
-        _ => raise loop_error("模型调用失败")
+        @llm-gateway.RouteFailure::RouteFailure(error~, provider~, model~) => {
+          record_llm_call(
+            db,
+            agent,
+            provider,
+            model,
+            0,
+            0,
+            started_ms,
+            "error",
+            @llm-gateway.LlmError::error_code(error),
+          )
+          raise loop_error("模型调用失败")
+        }
       }
     }
+    record_llm_call(
+      db,
+      agent,
+      used_provider,
+      used_model,
+      result.input_tokens,
+      result.output_tokens,
+      started_ms,
+      "ok",
+      "",
+    )
     total_input = total_input + result.input_tokens
     total_output = total_output + result.output_tokens
     let assistant = Message::new(Assistant, result.content).with_tool_calls(
@@ -288,42 +349,37 @@ pub async fn run_once(
           continue
         }
       }
-      let tool = tools.get(name)
-      let (risk, output) = match tool {
-        Some(value) => {
-          let decision = gate.decide(value.risk, value.name)
-          let output = match decision {
-            Allow =>
-              (value.handler)(arguments) catch {
-                _ =>
-                  Json::object({
-                    "error": Json::string("工具执行失败：" + value.name),
-                  })
-              }
-            NeedsApproval(reason) =>
-              Json::object({
-                "error": Json::string(
-                  "审批门拦截：该操作需要用户确认（" +
-                  reason +
-                  "），本轮未执行",
-                ),
-                "needs_approval": Json::boolean(true),
-              })
-            Deny(reason) =>
-              Json::object({
-                "error": Json::string(reason),
-                "denied": Json::boolean(true),
-              })
-          }
-          (value.risk, output)
-        }
+      let invocation = match tools.get(name) {
+        Some(value) => invoke_tool(gate, value, arguments)
         None =>
-          (
-            Read,
-            Json::object({ "error": Json::string("未知工具：" + name) }),
-          )
+          {
+            risk: Read,
+            decision: "unknown",
+            ok: false,
+            error: "unknown_tool",
+            output: Json::object({
+              "error": Json::string("未知工具：" + name),
+            }),
+            duration_ms: 0,
+          }
       }
-      let _ = risk
+      let (output, truncated) = if config.tool_result_max_tokens > 0 {
+        truncate_tool_result(
+          invocation.output,
+          max_tokens=config.tool_result_max_tokens,
+        )
+      } else {
+        (invocation.output, false)
+      }
+      audit_tool_call(
+        audit,
+        agent,
+        session,
+        name,
+        arguments,
+        invocation,
+        truncated,
+      )
       tool_call_count = tool_call_count + 1
       let tool_message = Message::new(Tool, output.stringify())
       ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })
@@ -384,6 +440,8 @@ pub async fn run_stream(
   config : LoopConfig,
   on_think~ : (String) -> Unit = fn(_) {  },
   on_tool~ : (String) -> Unit = fn(_) {  },
+  memory~ : Array[Message] = [],
+  audit~ : @audit.AuditLog? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -402,7 +460,7 @@ pub async fn run_stream(
     ContextInput::new(
       persona=persona_messages,
       mode_prompt=mode.prompt(),
-      memory=[],
+      memory~,
       history~,
       budget_tokens=config.budget_tokens,
     ),
@@ -415,7 +473,7 @@ pub async fn run_stream(
   let mut turns = 0
   let mut tool_call_count = 0
   let mut total_input = 0
-  let total_output = 0
+  let mut total_output = 0
   let mut final_content = ""
   while turns < config.max_turns {
     let mut request = @llm-gateway.ChatRequest::new(config.model_alias)
@@ -435,6 +493,7 @@ pub async fn run_stream(
       think_buf.write_string(delta)
       on_think(delta)
     }
+    let started_ms = @env.now()
     let calls = if config.provider_name != "" {
       @llm-gateway.chat_stream_provider_cb(
         gateway,
@@ -445,9 +504,26 @@ pub async fn run_stream(
         chunk_cb,
         on_think=think_cb,
       ) catch {
-        _ => raise loop_error("流式调用失败")
+        error => {
+          record_llm_call(
+            db,
+            agent,
+            config.provider_name,
+            config.model_name,
+            0,
+            0,
+            started_ms,
+            "error",
+            @llm-gateway.LlmError::error_code(error),
+          )
+          raise loop_error("流式调用失败")
+        }
       }
     } else {
+      let (provider_name, model_name) = first_route_target(
+        gateway,
+        config.model_alias,
+      )
       @llm-gateway.chat_with_route_stream_cb(
         gateway,
         key_lookup,
@@ -456,13 +532,46 @@ pub async fn run_stream(
         chunk_cb,
         on_think=think_cb,
       ) catch {
-        _ => raise loop_error("流式调用失败")
+        error => {
+          record_llm_call(
+            db,
+            agent,
+            provider_name,
+            model_name,
+            0,
+            0,
+            started_ms,
+            "error",
+            @llm-gateway.LlmError::error_code(error),
+          )
+          raise loop_error("流式调用失败")
+        }
       }
     }
     let content = content_buf.to_string()
     let thinking = think_buf.to_string()
     final_content = final_content + content
-    total_input = total_input + @llm-gateway.estimate_tokens(content)
+    let prompt_tokens = estimate_request_tokens(openai_messages, tool_specs)
+    let output_tokens = @llm-gateway.estimate_tokens(content)
+    total_input = total_input + prompt_tokens
+    total_output = total_output + output_tokens
+    let (used_provider, used_model) = if config.provider_name != "" {
+      (config.provider_name, config.model_name)
+    } else {
+      first_route_target(gateway, config.model_alias)
+    }
+    // 流式路径拿不到上游 usage：用估算值记账，至少让用量可观测。
+    record_llm_call(
+      db,
+      agent,
+      used_provider,
+      used_model,
+      prompt_tokens,
+      output_tokens,
+      started_ms,
+      "ok",
+      "",
+    )
     let assistant = Message::new(Assistant, content).with_tool_calls(calls)
     let seq = Session::append(db, session.id(), assistant) catch { _ => 0 }
     // 思维链落库（旧库无 reasoning 列时静默跳过）。
@@ -507,34 +616,37 @@ pub async fn run_stream(
       }
       on_tool(name)
       tool_call_count = tool_call_count + 1
-      let output = match tools.get(name) {
-        Some(value) =>
-          match gate.decide(value.risk, value.name) {
-            Allow =>
-              (value.handler)(arguments) catch {
-                _ =>
-                  Json::object({
-                    "error": Json::string("工具执行失败：" + value.name),
-                  })
-              }
-            NeedsApproval(reason) =>
-              Json::object({
-                "error": Json::string(
-                  "审批门拦截：该操作需要用户确认（" +
-                  reason +
-                  "），本轮未执行",
-                ),
-                "needs_approval": Json::boolean(true),
-              })
-            Deny(reason) =>
-              Json::object({
-                "error": Json::string(reason),
-                "denied": Json::boolean(true),
-              })
-          }
+      let invocation = match tools.get(name) {
+        Some(value) => invoke_tool(gate, value, arguments)
         None =>
-          Json::object({ "error": Json::string("未知工具：" + name) })
+          {
+            risk: Read,
+            decision: "unknown",
+            ok: false,
+            error: "unknown_tool",
+            output: Json::object({
+              "error": Json::string("未知工具：" + name),
+            }),
+            duration_ms: 0,
+          }
       }
+      let (output, truncated) = if config.tool_result_max_tokens > 0 {
+        truncate_tool_result(
+          invocation.output,
+          max_tokens=config.tool_result_max_tokens,
+        )
+      } else {
+        (invocation.output, false)
+      }
+      audit_tool_call(
+        audit,
+        agent,
+        session,
+        name,
+        arguments,
+        invocation,
+        truncated,
+      )
       let tool_message = Message::new(Tool, output.stringify())
       ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })
       openai_messages.push(

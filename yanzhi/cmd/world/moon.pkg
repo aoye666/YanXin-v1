@@ -1,0 +1,9 @@
+import {
+  "aoye/yanzhi/sidecar",
+  "aoye/yanzhi/world" @plugin_world,
+  "moonbitlang/async",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "+native"

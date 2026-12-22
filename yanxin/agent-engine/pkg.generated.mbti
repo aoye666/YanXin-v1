@@ -2,6 +2,7 @@
 package "aoye/yanxin/agent-engine"
 
 import {
+  "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
   "moonbitlang/core/json",
@@ -30,9 +31,9 @@ pub fn parse_command(String) -> ApprovalMode?
 
 pub fn parse_tool_call(@json.Json) -> (String, String, @json.Json) raise AgentLoopError
 
-pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig) -> Reply raise AgentLoopError
+pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig, memory? : Array[Message], audit? : @audit.AuditLog?) -> Reply raise AgentLoopError
 
-pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, (String) -> Unit, LoopConfig, on_think? : (String) -> Unit, on_tool? : (String) -> Unit) -> Reply raise AgentLoopError
+pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, (String) -> Unit, LoopConfig, on_think? : (String) -> Unit, on_tool? : (String) -> Unit, memory? : Array[Message], audit? : @audit.AuditLog?) -> Reply raise AgentLoopError
 
 pub fn truncate_tool_result(@json.Json, max_tokens~ : Int32) -> (@json.Json, Bool)
 
@@ -150,11 +151,14 @@ pub struct LoopConfig {
   max_turns : Int32
   provider_name : String
   model_name : String
+  tool_result_max_tokens : Int32
 }
 pub fn LoopConfig::new(String) -> Self
+pub fn LoopConfig::tool_result_max_tokens(Self) -> Int32
 pub fn LoopConfig::with_budget(Self, Int32) -> Self
 pub fn LoopConfig::with_max_turns(Self, Int32) -> Self
 pub fn LoopConfig::with_provider(Self, String, String) -> Self
+pub fn LoopConfig::with_tool_result_max_tokens(Self, Int32) -> Self
 
 pub(all) enum MemoryVisibility {
   SessionOnly
@@ -260,6 +264,7 @@ pub fn Session::mode(Self) -> String
 pub fn Session::open(@storage.Db, String, String, String, String) -> Self raise SessionError
 pub fn Session::peer_id(Self) -> String
 pub fn Session::tail(@storage.Db, String, limit? : Int32) -> Array[Message] raise SessionError
+pub fn Session::tail_with_seq(@storage.Db, String, limit? : Int32) -> Array[(Int32, Message)] raise SessionError
 
 pub struct Task {
   id : String

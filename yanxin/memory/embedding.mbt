@@ -14,6 +14,27 @@ fn embedding_error(message : String) -> EmbeddingError {
 const DEFAULT_DIM : Int32 = 64
 
 ///|
+/// 默认 embedding 模型标识（对应 `memory_embeddings.model`）。
+///
+/// 写入时用它存向量，召回时用它取向量；换成真实模型时换这个标识即可
+/// （旧向量不会被误用，新向量重新生成）。
+pub let default_embedding_model : String = "hash-v1"
+
+///|
+/// 写一条记忆后顺手落它的向量（默认 hash embedding）。
+///
+/// 向量是**加速与补召回**用的，写失败不该让记忆本身写不进去：
+/// 失败时召回会退化成 FTS / 关键词（`load_embeddings` 取不到就跳过向量路径）。
+pub fn index_embedding(
+  db : @storage.Db,
+  memory_id : Int64,
+  content : String,
+  model~ : String = default_embedding_model,
+) -> Unit raise EmbeddingError {
+  save_embedding(db, memory_id, model, hash_embedding(content))
+}
+
+///|
 /// 确定性 hash embedding（零依赖，保证可测）。
 ///
 /// 用 FNV-1a（64 位 Int 实现）把每个字符映射到 `dim` 维中的一个桶并累加，

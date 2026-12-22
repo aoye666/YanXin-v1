@@ -1,0 +1,6 @@
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
+} for "test"
+
+supported_targets = "+native"

@@ -1,0 +1,10 @@
+import {
+  "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+} for "test"
+
+supported_targets = "+native"

@@ -29,7 +29,7 @@ test "registry：注册 / 查找 / 重名 / 卸载" {
 
 ///|
 async test "sandbox：工作区内的相对路径可解析" {
-  let base = "/tmp/yanxin-tool-ws-\{@env.now().to_string()}"
+  let base = "/tmp/yanxin-tools-ws-\{@env.now().to_string()}"
   @fs.mkdir(base, recursive=true, allow_exist=true) catch {
     _ => fail("建工作区失败")
   }
@@ -48,7 +48,7 @@ async test "sandbox：工作区内的相对路径可解析" {
 
 ///|
 async test "sandbox：.. 越界被拒绝" {
-  let base = "/tmp/yanxin-tool-ws2-\{@env.now().to_string()}"
+  let base = "/tmp/yanxin-tools-ws2-\{@env.now().to_string()}"
   @fs.mkdir(base, recursive=true, allow_exist=true) catch {
     _ => fail("建工作区失败")
   }
@@ -147,4 +147,132 @@ async test "executor：结果超限被截断" {
     _ => fail("执行失败")
   }
   assert_true(result.stringify().contains("truncated"))
+}
+
+///|
+async test "executor：审计 sink 接入 foundation/audit，成功与被拒都留痕" {
+  let dir = "/tmp/yanxin-tools-audit-\{@env.now()}"
+  @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
+    _ => fail("创建临时目录失败")
+  }
+  let log = @audit.AuditLog::new(dir + "/audit.jsonl")
+  let registry = @tool-runtime.ToolRegistry::new()
+  registry.register(
+    @tool-runtime.Tool::new("echo", "回显", @tool-runtime.Read, async fn(args) {
+      @tool-runtime.ok_result(args)
+    }),
+  ) catch {
+    _ => fail("注册失败")
+  }
+  let audit = @tool-runtime.audit_sink(log)
+  let result = @tool-runtime.execute(
+    registry,
+    "echo",
+    Json::object({ "x": Json::number(1) }),
+    fn(_name, _risk) { true },
+    audit=audit,
+  ) catch {
+    _ => fail("执行失败")
+  }
+  assert_true(result.stringify().contains("\"x\":1"))
+  // 审批拒绝：不执行，但同样记一条审计
+  let denied = try {
+    let _ = @tool-runtime.execute(
+      registry,
+      "echo",
+      Json::null(),
+      fn(_name, _risk) { false },
+      audit=audit,
+    ) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(denied, "rejected")
+  let text = log.read_all()
+  assert_true(text.contains("\"tool\":\"echo\""))
+  assert_true(text.contains("\"ok\":true"))
+  assert_true(text.contains("permission_denied"))
+  // 哈希链完整，且每条事件都有独立的审计记录
+  assert_eq(log.verify(), None)
+  assert_true(text.contains("\"seq\":2"))
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
+async test "executor：超时返回结构化错误并记审计" {
+  let dir = "/tmp/yanxin-tools-timeout-\{@env.now()}"
+  @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
+    _ => fail("创建临时目录失败")
+  }
+  let log = @audit.AuditLog::new(dir + "/audit.jsonl")
+  let registry = @tool-runtime.ToolRegistry::new()
+  registry.register(
+    @tool-runtime.Tool::new("slow", "慢工具", @tool-runtime.Read, async fn(_args) {
+      @async.sleep(1000)
+      @tool-runtime.ok_result(Json::null())
+    }),
+  ) catch {
+    _ => fail("注册失败")
+  }
+  let outcome = try {
+    let _ = @tool-runtime.execute(
+      registry,
+      "slow",
+      Json::null(),
+      fn(_name, _risk) { true },
+      timeout_ms=50,
+      audit=@tool-runtime.audit_sink(log),
+    ) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
+  let text = log.read_all()
+  assert_true(text.contains("\"error\":\"timeout\""))
+  assert_true(text.contains("\"tool\":\"slow\""))
+  assert_eq(log.verify(), None)
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
+async test "executor：execute_audited 一次调用写审计" {
+  let dir = "/tmp/yanxin-tools-audited-\{@env.now()}"
+  @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
+    _ => fail("创建临时目录失败")
+  }
+  let log = @audit.AuditLog::new(dir + "/audit.jsonl")
+  let registry = @tool-runtime.ToolRegistry::new()
+  registry.register(
+    @tool-runtime.Tool::new("echo", "回显", @tool-runtime.Read, async fn(args) {
+      @tool-runtime.ok_result(args)
+    }),
+  ) catch {
+    _ => fail("注册失败")
+  }
+  let _ = @tool-runtime.execute_audited(
+    registry,
+    "echo",
+    Json::object({ "v": Json::string("ok") }),
+    fn(_name, _risk) { true },
+    log,
+  ) catch {
+    _ => fail("执行失败")
+  }
+  let text = log.read_all()
+  assert_true(text.contains("\"tool\":\"echo\""))
+  assert_true(text.contains("\"ok\":true"))
+  assert_eq(log.verify(), None)
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
 }

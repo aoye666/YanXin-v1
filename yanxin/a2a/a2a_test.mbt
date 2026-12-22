@@ -58,16 +58,59 @@ test "a2a：请求文本抽取与卡片 URL" {
 }
 
 ///|
-test "a2a：配置解析（enabled 缺省 true，跳过无名项）" {
+test "a2a：配置解析（enabled 缺省 true，跳过无名项，token 可配置）" {
   let root = @json.parse(
-    "{\"a2a\":{\"agents\":[{\"name\":\"p1\",\"base_url\":\"https://p1\"},{\"base_url\":\"https://x\"},{\"name\":\"p2\",\"base_url\":\"https://p2\",\"enabled\":false}]}}",
+    "{\"a2a\":{\"agents\":[{\"name\":\"p1\",\"base_url\":\"https://p1\",\"token\":\"tok-1\"},{\"base_url\":\"https://x\"},{\"name\":\"p2\",\"base_url\":\"https://p2\",\"enabled\":false}]}}",
   ) catch {
     _ => fail("fixture 解析失败")
   }
   let agents = @a2a.parse_a2a_agents(root)
   assert_eq(agents.length(), 2)
   assert_eq(agents[0].name, "p1")
+  assert_eq(agents[0].token, "tok-1")
   assert_true(agents[0].enabled)
   assert_false(agents[1].enabled)
+  assert_eq(agents[1].token, "")
   assert_eq(@a2a.parse_a2a_agents(Json::null()).length(), 0)
+}
+
+///|
+async test "a2a：send_message 带 x-a2a-token 头" {
+  let server = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let port = server.addr.port()
+  let seen : Array[String] = []
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      let (conn, _) = server.accept() catch { _ => return }
+      let sc = @http.ServerConnection::new(conn)
+      let request = sc.read_request() catch { _ => return }
+      match request.headers.get(@http.CaseInsensitiveString("x-a2a-token")) {
+        Some(value) => seen.push(value)
+        None => ()
+      }
+      let _ = sc.read_all() catch { _ => @utf8.encode("") }
+      let reply = @a2a.result_envelope(
+        Json::number(1.0),
+        @a2a.text_result("pong"),
+      )
+      let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+      headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+      sc.send_response(200, "OK", extra_headers=headers) catch { _ => return }
+      sc.write(@utf8.encode(reply.stringify())) catch { _ => () }
+      sc.end_response() catch { _ => () }
+      sc.close()
+      server.close()
+    })
+    @async.sleep(50)
+    let reply = @a2a.send_message(
+      "http://127.0.0.1:\{port}",
+      "hi",
+      token="secret-token",
+    ) catch {
+      error => fail(@a2a.A2aError::message(error))
+    }
+    assert_eq(reply, "pong")
+  })
+  assert_eq(seen.length(), 1)
+  assert_eq(seen[0], "secret-token")
 }

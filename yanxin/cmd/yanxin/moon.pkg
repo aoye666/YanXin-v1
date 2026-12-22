@@ -13,6 +13,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
+  "moonbitlang/async/io",
   "moonbitlang/async/signal",
   "moonbitlang/async/socket",
   "moonbitlang/core/encoding/utf8",
@@ -22,5 +23,9 @@ import {
 }
 
 pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "disk.c" ],
+)
 
 supported_targets = "+native"

@@ -1,13 +1,13 @@
 ///|
-/// 协议分发：chat 请求三元组 / 响应解析 / 流式归一化 / 模型发现。
-/// 调用方（chat_once、chat_stream、list_models）只认 Protocol，
-/// 各协议细节都在各自的适配器文件里。
+/// 协议分发的底层实现：chat 请求三元组 / 响应解析 / 流式归一化 / 模型发现。
+/// 调用方（chat_once、chat_stream、list_models）通过 `ProviderAdapter` trait 调用，
+/// 不再在调用处按 `Protocol` 写 match（spec Code Style 1）。
 
 ///|
 /// 按协议构造 chat 请求：(url, headers, body)。
 /// stream=true 时 OpenAI/Responses/Anthropic 在 body 里带 stream，
 /// Gemini 换 :streamGenerateContent?alt=sse 路径。
-fn chat_endpoint(
+fn dispatch_chat_endpoint(
   protocol : Protocol,
   base_url : String,
   api_key : String,
@@ -50,7 +50,7 @@ fn chat_endpoint(
 
 ///|
 /// 按协议解析非流式响应。
-fn parse_reply(
+fn dispatch_parse_reply(
   protocol : Protocol,
   body : Json,
   prompt_text : String,
@@ -66,7 +66,10 @@ fn parse_reply(
 ///|
 /// 把一条 SSE 负载归一成 OpenAI 形状分片字符串；None 表示跳过。
 /// OpenAI 兼容协议原样透传（保持既有行为）。
-fn normalize_stream_payload(protocol : Protocol, payload : String) -> String? {
+fn dispatch_normalize_stream_payload(
+  protocol : Protocol,
+  payload : String,
+) -> String? {
   match protocol {
     OpenAi => Some(payload)
     _ => {
@@ -86,8 +89,7 @@ fn normalize_stream_payload(protocol : Protocol, payload : String) -> String? {
 }
 
 ///|
-/// 按协议构造模型发现 URL。
-pub fn models_endpoint(protocol : Protocol, base_url : String) -> String {
+fn dispatch_models_endpoint(protocol : Protocol, base_url : String) -> String {
   match protocol {
     Google => gemini_base(base_url) + "/models"
     _ => trim_base(base_url) + "/models"
@@ -95,8 +97,7 @@ pub fn models_endpoint(protocol : Protocol, base_url : String) -> String {
 }
 
 ///|
-/// 按协议构造模型发现鉴权头。
-pub fn models_auth_headers(
+fn dispatch_models_auth_headers(
   protocol : Protocol,
   api_key : String,
 ) -> Map[@http.CaseInsensitiveString, String] {
@@ -108,10 +109,27 @@ pub fn models_auth_headers(
 }
 
 ///|
-/// 按协议解析模型发现响应。
-fn parse_models_reply(protocol : Protocol, body : Json) -> Array[String] {
+fn dispatch_parse_models_reply(
+  protocol : Protocol,
+  body : Json,
+) -> Array[String] {
   match protocol {
     Google => parse_gemini_model_ids(body)
     _ => parse_model_ids(body)
   }
+}
+
+///|
+/// 按协议构造模型发现 URL（兼容入口，内部走 adapter）。
+pub fn models_endpoint(protocol : Protocol, base_url : String) -> String {
+  adapter_for(protocol).models_endpoint(base_url)
+}
+
+///|
+/// 按协议构造模型发现鉴权头（兼容入口，内部走 adapter）。
+pub fn models_auth_headers(
+  protocol : Protocol,
+  api_key : String,
+) -> Map[@http.CaseInsensitiveString, String] {
+  adapter_for(protocol).models_auth_headers(api_key)
 }
