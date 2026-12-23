@@ -71,6 +71,15 @@ pub fn TaskState::can_transition(self : TaskState, next : TaskState) -> Bool {
 }
 
 ///|
+/// 是否已经是终态（done / failed / cancelled）。
+pub fn TaskState::is_terminal(self : TaskState) -> Bool {
+  match self {
+    Done | Failed | Cancelled => true
+    Pending | Running | Paused => false
+  }
+}
+
+///|
 /// 一个任务：Agent × 工作区 × 状态 × 运行记录 × 产物。
 pub struct Task {
   id : String
@@ -215,6 +224,54 @@ pub fn Task::transition(
       raise task_error("更新任务状态失败：\{message}")
     _ => raise task_error("更新任务状态失败")
   }
+}
+
+///|
+/// 中断（暂停）正在运行的任务：`running → paused`。
+///
+/// 已经结束（终态）或还没开始的任务没有可中断的东西，报错。
+pub fn Task::pause(db : @storage.Db, id : String) -> Unit raise TaskError {
+  let task = match Task::find(db, id) {
+    Some(value) => value
+    None => raise task_error("任务不存在：\{id}")
+  }
+  guard task.state.can_transition(Paused) else {
+    raise task_error("任务当前状态不能暂停：\{task.state.to_string()}")
+  }
+  Task::transition(db, id, Paused)
+}
+
+///|
+/// 恢复被暂停的任务：`paused → running`。
+pub fn Task::resume(db : @storage.Db, id : String) -> Unit raise TaskError {
+  let task = match Task::find(db, id) {
+    Some(value) => value
+    None => raise task_error("任务不存在：\{id}")
+  }
+  guard task.state.can_transition(Running) else {
+    raise task_error("任务当前状态不能恢复：\{task.state.to_string()}")
+  }
+  Task::transition(db, id, Running)
+}
+
+///|
+/// 取消任务（唯一的取消入口，带状态校验）。
+///
+/// `pending / running / paused` 都能取消，终态（done / failed / cancelled）
+/// 报错——调用方据此判断「是不是真的取消掉了一个还活着的任务」。
+/// 返回取消前的状态，便于上层决定要不要给正在跑的循环/子进程发中断。
+pub fn Task::cancel(db : @storage.Db, id : String) -> TaskState raise TaskError {
+  let task = match Task::find(db, id) {
+    Some(value) => value
+    None => raise task_error("任务不存在：\{id}")
+  }
+  guard task.state.can_transition(Cancelled) else {
+    raise task_error(
+      "任务已终止，不能取消：\{task.state.to_string()}",
+    )
+  }
+  Task::transition(db, id, Cancelled)
+  task.state
 }
 
 ///|

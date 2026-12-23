@@ -23,6 +23,45 @@ pub async fn load_gateway(data_dir : String) -> @llm-gateway.GatewayConfig? {
 }
 
 ///|
+/// 召回 Agent 级长期记忆，转成注入上下文的 system 消息。
+///
+/// 记忆表没迁移 / 召回失败都按「没有记忆」处理，不阻断对话。
+fn recall_context_memory(
+  db : @storage.Db,
+  agent_id : String,
+  query : String,
+) -> Array[@agent-engine.Message] {
+  let bucket = @memory.Bucket::get_or_create(
+    db,
+    agent_id,
+    @memory.Scope::Agent,
+    agent_id,
+  ) catch {
+    _ => return []
+  }
+  let request = @memory.RecallRequest::new(
+    bucket,
+    @memory.RecallScene::Direct,
+    query,
+  ).with_limit(5)
+  let hits = @memory.recall(db, request) catch { _ => return [] }
+  let out : Array[@agent-engine.Message] = []
+  for hit in hits {
+    let content = hit.item.content()
+    if content == "" {
+      continue
+    }
+    out.push(
+      @agent-engine.Message::new(
+        @agent-engine.Role::System,
+        "相关长期记忆：" + content,
+      ),
+    )
+  }
+  out
+}
+
+///|
 /// 一次对话发送的结果。
 pub struct ChatOutcome {
   session_id : String
@@ -122,8 +161,22 @@ pub async fn send_message(
       None => ""
     }
   }
+  // 记忆注入上下文 + Write/Dangerous 工具调用写审计（与建表/控制台同一批文件）。
+  let memory = recall_context_memory(db, agent.id(), content)
+  let audit = @audit.AuditLog::new(data_dir + "/audit.jsonl")
   let replied = @agent-engine.run_once(
-    db, config, key_lookup, agent, session, mode, gate, tools, content, loop_config,
+    db,
+    config,
+    key_lookup,
+    agent,
+    session,
+    mode,
+    gate,
+    tools,
+    content,
+    loop_config,
+    memory~,
+    audit=Some(audit),
   ) catch {
     _ => raise chat_error("agent_loop_failed")
   }
@@ -269,6 +322,8 @@ pub async fn stream_message(
     )
     on_tool(name)
   }
+  let memory = recall_context_memory(db, agent.id(), content)
+  let audit = @audit.AuditLog::new(data_dir + "/audit.jsonl")
   let reply = @agent-engine.run_stream(
     db,
     config,
@@ -287,6 +342,8 @@ pub async fn stream_message(
     loop_config,
     on_think=on_think_publish,
     on_tool=on_tool_publish,
+    memory~,
+    audit=Some(audit),
   ) catch {
     _ => raise chat_error("agent_loop_failed")
   }

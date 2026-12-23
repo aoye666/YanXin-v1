@@ -59,12 +59,18 @@ pub async fn command_channel(args : Array[String]) -> Unit {
   @platform.ensure_layout(dirs) catch {
     _ => {
       println("初始化数据目录失败")
+      append_cli_audit(
+        dirs.root, "channel", args, false, detail="初始化数据目录失败",
+      )
       @env.exit(1)
     }
   }
   let db = @storage.Db::open(dirs.db_file) catch {
     _ => {
       println("打开数据库失败")
+      append_cli_audit(
+        dirs.root, "channel", args, false, detail="打开数据库失败",
+      )
       @env.exit(1)
     }
   }
@@ -75,10 +81,15 @@ pub async fn command_channel(args : Array[String]) -> Unit {
     _ => {
       println("数据库迁移失败")
       db.close()
+      append_cli_audit(
+        dirs.root, "channel", args, false, detail="数据库迁移失败",
+      )
       @env.exit(1)
     }
   }
   let registry = @channel-gateway.AccountRegistry::new(db)
+  let mut audit_ok = true
+  let mut audit_detail = ""
   match sub {
     "qq" => {
       let app_id = channel_arg(args, "--app-id", "")
@@ -86,6 +97,9 @@ pub async fn command_channel(args : Array[String]) -> Unit {
       if app_id == "" || app_secret == "" {
         println("缺少 --app-id / --app-secret")
         db.close()
+        append_cli_audit(
+          dirs.root, "channel", args, false, detail="缺少 --app-id / --app-secret",
+        )
         @env.exit(2)
       }
       let account_id = channel_arg(args, "--account", "qq-main")
@@ -102,6 +116,9 @@ pub async fn command_channel(args : Array[String]) -> Unit {
       if !stored {
         println("凭据写入 vault 失败")
         db.close()
+        append_cli_audit(
+          dirs.root, "channel", args, false, detail="凭据写入 vault 失败",
+        )
         @env.exit(1)
       }
       let account = @channel-gateway.ChannelAccount::new(
@@ -115,6 +132,9 @@ pub async fn command_channel(args : Array[String]) -> Unit {
         _ => {
           println("写入账号注册表失败")
           db.close()
+          append_cli_audit(
+            dirs.root, "channel", args, false, detail="写入账号注册表失败",
+          )
           @env.exit(1)
         }
       }
@@ -122,12 +142,16 @@ pub async fn command_channel(args : Array[String]) -> Unit {
         "已登记 QQ 官方账号：\{account_id}（agent=\{agent}，environment=\{environment}，凭据=vault:\{key_ref}）",
       )
       println("重启控制台后生效：systemctl restart yanxin-v1")
+      audit_detail = "qq account=\{account_id} agent=\{agent}"
     }
     "list" => {
       let accounts = registry.list() catch {
         _ => {
           println("读取账号失败")
           db.close()
+          append_cli_audit(
+            dirs.root, "channel", args, false, detail="读取账号失败",
+          )
           @env.exit(1)
         }
       }
@@ -139,27 +163,38 @@ pub async fn command_channel(args : Array[String]) -> Unit {
           "\{account.id}\t\{account.protocol}\tagent=\{account.agent}\tenabled=\{account.enabled}\tkey_ref=\{account.key_ref}\tendpoint=\{account.endpoint}",
         )
       }
+      audit_detail = "list accounts=\{accounts.length().to_string()}"
     }
     "off" => {
       let account_id = channel_arg(args, "--account", "")
       if account_id == "" {
         println("缺少 --account")
         db.close()
+        append_cli_audit(
+          dirs.root, "channel", args, false, detail="缺少 --account",
+        )
         @env.exit(2)
       }
       registry.set_enabled(account_id, false) catch {
         _ => {
           println("停用失败")
           db.close()
+          append_cli_audit(
+            dirs.root, "channel", args, false, detail="停用失败",
+          )
           @env.exit(1)
         }
       }
       println("已停用：\{account_id}")
+      audit_detail = "off account=\{account_id}"
     }
     _ => {
       println("未知子命令：\{sub}")
       print_channel_help()
+      audit_ok = false
+      audit_detail = "未知子命令：\{sub}"
     }
   }
+  append_cli_audit(dirs.root, "channel", args, audit_ok, detail=audit_detail)
   db.close()
 }

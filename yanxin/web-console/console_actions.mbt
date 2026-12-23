@@ -39,8 +39,10 @@ fn body_text_of(body : Json, key : String) -> String {
 ///|
 /// 创建一个任务。
 ///
-/// V1 的任务还没有"执行器"，这里只落一条 pending 记录，让看板能看见；
-/// 真跑起来要等 agent-engine 的 loop 接上任务队列。
+/// `tasks` 是工作台的任务看板项：这里只落一条 pending 记录，让看板能看见；
+/// 「到点跑 Agent」走的是 `scheduled_jobs`（由 `serve` 里的调度循环执行，
+/// 见 scheduler_runtime.mbt），不在这条路径上——任务本身还没有执行器
+/// 把 `title` 变成一轮 Agent 运行，取消 / 状态流转已通。
 pub async fn create_task(app : ConsoleApp, body : Json) -> ActionOutcome {
   let agent_id = body_text_of(body, "agent_id")
   let title = body_text_of(body, "title")

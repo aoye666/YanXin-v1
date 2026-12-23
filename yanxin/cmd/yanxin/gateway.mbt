@@ -40,6 +40,14 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
       @env.exit(1)
     }
   }
+  // provider key 只从数据目录 vault 读（spec：上游 Key 只从 vault 读取）。
+  // 任一 key_ref 缺失就显式报错退出，不再回落环境变量 / 空串继续请求。
+  let provider_keys = load_provider_keys(config, dirs.root) catch {
+    error => {
+      println("网关启动失败：\{@llm-gateway.LlmError::message(error)}")
+      @env.exit(1)
+    }
+  }
   let db = @storage.Db::open(dirs.db_file) catch {
     error => {
       println("打开数据库失败")
@@ -84,70 +92,52 @@ pub async fn command_gateway(args : Array[String]) -> Unit {
     db.close()
     println(Json::object({ "event": Json::string("gateway_stop") }).stringify())
   }
-  // key 解析：YANXIN_KEY_<REF> 环境变量 > 数据目录 vault（控制台里粘贴加密保存的）
-  // > YANXIN_KEY 全局。vault 读取是 async，先解析进表，闭包只查表。
-  let vault_keys : Map[String, String] = Map([])
-  for provider in config.providers {
-    let secret = @web-console.lookup_api_key(dirs.root, provider.key_ref) catch {
-      _ => ""
-    }
-    vault_keys[provider.key_ref] = secret
-  }
-  let key_lookup = fn(reference : String) -> String {
-    match @env.get_env_var(@web-console.key_env_name(reference)) {
-      Some(value) if value != "" => value
-      _ =>
-        match vault_keys.get(reference) {
-          Some(value) if value != "" => value
-          _ =>
-            match @env.get_env_var("YANXIN_KEY") {
-              Some(value) => value
-              None => ""
-            }
-        }
-    }
-  }
-  let limiter = @llm-gateway.Limiter::new(config.governance.max_concurrency)
+  let service = @llm-gateway.LlmService::new(
+    config,
+    @llm-gateway.key_lookup_from_map(provider_keys),
+    db=Some(db),
+  )
   server.run_forever((request, _reader, conn) => {
-    @llm-gateway.handle_request(
-      config,
-      key_lookup,
-      Some(db),
-      request,
-      conn,
-      limiter~,
-    )
+    service.handle_http(request, conn)
   })
 }
 
-///
-/// 解析 provider 密钥：优先读环境变量 `YANXIN_KEY_<REF>`（大写、非字母数字转 `_`），
-/// 其次读 `YANXIN_KEY`（单 provider 场景），都没有则返回空串。
-//
-
 ///|
-/// 真实密钥不进配置文件；环境变量由 systemd / Docker secret 注入。
-fn lookup_key(reference : String) -> String {
-  let upper = reference.to_upper()
-  let mut env_name = "YANXIN_KEY_"
-  for ch in upper {
-    let is_alnum = (ch >= 'a' && ch <= 'z') ||
-      (ch >= 'A' && ch <= 'Z') ||
-      (ch >= '0' && ch <= '9')
-    if is_alnum {
-      env_name = env_name + ch.to_string()
-    } else {
-      env_name = env_name + "_"
+/// 只从 vault 组装 provider 密钥表：任一 `key_ref` 缺失或为空就抛
+/// `LlmError::Auth`，不读 `YANXIN_KEY_*` / `YANXIN_KEY`，也不返回空串。
+///
+/// vault 文件不存在时直接按「所有 key 都缺」处理；存在但解不开时给出
+/// vault 损坏/主密钥不匹配的错误，避免误报成「只是没配置 key」。
+async fn load_provider_keys(
+  config : @llm-gateway.GatewayConfig,
+  data_dir : String,
+) -> Map[String, String] raise @llm-gateway.LlmError {
+  let keys : Map[String, String] = Map([])
+  let vault_exists = @fs.exists(@web-console.vault_path(data_dir)) catch {
+    _ => false
+  }
+  if vault_exists {
+    let vault = @web-console.open_vault(data_dir) catch { _ => None }
+    match vault {
+      Some(value) =>
+        for provider in config.providers {
+          match value.get(provider.key_ref) {
+            Some(secret) if secret != "" => keys[provider.key_ref] = secret
+            _ => ()
+          }
+        }
+      None =>
+        raise @llm-gateway.LlmError::Auth(
+          message="无法解锁 provider 密钥 vault：\{@web-console.vault_path(data_dir)}",
+        )
     }
   }
-  match @env.get_env_var(env_name) {
-    Some(value) => value
-    None =>
-      match @env.get_env_var("YANXIN_KEY") {
-        Some(value) => value
-        None => ""
-      }
-  }
+  @llm-gateway.provider_keys_from_lookup(config, fn(reference) {
+    match keys.get(reference) {
+      Some(value) if value != "" => Some(value)
+      _ => None
+    }
+  })
 }
 
 ///|

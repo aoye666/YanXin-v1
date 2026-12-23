@@ -18,22 +18,22 @@ pub async fn list_a2a_agents(data_dir : String) -> Array[Json] {
 }
 
 ///|
+/// 保存（新增 / 更新）一个远端 Agent。
+///
+/// 更新时不会把已配好的共享 token 抹掉：入参 `token` 为空就沿用旧值
+/// （页面上没有 token 输入框，不能让「改一下 base_url」顺手把鉴权丢了）。
 pub async fn save_a2a_agent(
   data_dir : String,
   name : String,
   base_url : String,
   enabled : Bool,
+  token~ : String = "",
 ) -> ConfigResult {
   guard name != "" else { return ConfigErr("名称不能为空") }
   guard base_url != "" else { return ConfigErr("base_url 不能为空") }
   guard base_url.has_prefix("http://") || base_url.has_prefix("https://") else {
     return ConfigErr("base_url 必须以 http:// 或 https:// 开头")
   }
-  let entry = Json::object({
-    "name": Json::string(name),
-    "base_url": Json::string(base_url),
-    "enabled": Json::boolean(enabled),
-  })
   let root = load_root(data_dir)
   let merged = root_map(root)
   let a2a = match merged.get("a2a") {
@@ -45,6 +45,7 @@ pub async fn save_a2a_agent(
     _ => []
   }
   let next : Array[Json] = []
+  let mut old_token = ""
   for item in existing {
     let item_name = match item {
       Object(fields) =>
@@ -56,8 +57,20 @@ pub async fn save_a2a_agent(
     }
     if item_name != name {
       next.push(item)
+    } else {
+      old_token = match item {
+        Object(fields) => json_text(fields, "token")
+        _ => ""
+      }
     }
   }
+  let token_value = if token != "" { token } else { old_token }
+  let entry = Json::object({
+    "name": Json::string(name),
+    "base_url": Json::string(base_url),
+    "enabled": Json::boolean(enabled),
+    "token": Json::string(token_value),
+  })
   next.push(entry)
   a2a["agents"] = Json::array(next)
   merged["a2a"] = Json::object(a2a)

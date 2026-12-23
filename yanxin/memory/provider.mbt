@@ -7,10 +7,20 @@
 /// 插件通过 `plugin-system` 的 manifest 声明 `memory.read` / `memory.write`
 /// 权限后才能注册自己的 backend。
 pub trait MemoryBackend {
-  /// 召回：在桶内按查询返回条目。
+  /// 召回：在桶内按查询返回条目（默认 `Direct` 场景）。
   fn recall(self : Self, bucket : Bucket, query : String, limit : Int32) -> Array[
     MemoryItem,
   ] raise MemoryError
+
+  /// 按场景召回：群聊调用方传 `GroupChat` 才能看到群可见记忆
+  /// （否则群桶经 trait 永远只按私聊过滤，搜不到）。
+  fn recall_scene(
+    self : Self,
+    bucket : Bucket,
+    query : String,
+    limit : Int32,
+    scene : RecallScene,
+  ) -> Array[MemoryItem] raise MemoryError
 
   /// 写入一条记忆。
   fn write(
@@ -44,15 +54,32 @@ pub fn SqliteMemoryBackend::new(db : @storage.Db) -> SqliteMemoryBackend {
 }
 
 ///|
+/// 默认后端实例的 trait 对象（调用方只依赖 `MemoryBackend`，不关心实现）。
+pub fn sqlite_backend(db : @storage.Db) -> &MemoryBackend {
+  SqliteMemoryBackend::new(db) as &MemoryBackend
+}
+
+///|
 impl MemoryBackend for SqliteMemoryBackend with fn recall(
   self,
   bucket,
   query,
   limit,
 ) {
+  self.recall_scene(bucket, query, limit, Direct)
+}
+
+///|
+impl MemoryBackend for SqliteMemoryBackend with fn recall_scene(
+  self,
+  bucket,
+  query,
+  limit,
+  scene,
+) {
   let hits = recall(
     self.db,
-    RecallRequest::new(bucket, Direct, query).with_limit(limit),
+    RecallRequest::new(bucket, scene, query).with_limit(limit),
   ) catch {
     e => raise e
   }

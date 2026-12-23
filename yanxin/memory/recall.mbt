@@ -43,6 +43,11 @@ pub struct RecallRequest {
   embedding_model : String
   /// 向量候选的最低余弦；低于它不作为候选。
   vector_min_score : Double
+  /// 调用方是否为 owner（群主 / Agent 的主人）。
+  /// 只有 owner 能走「本群 → 私聊」通道（spec 跨场景可见性）。
+  is_owner : Bool
+  /// Direct 场景下额外可见的「本群」桶（owner 通道）；空 = 不跨场景。
+  owner_groups : Array[Bucket]
 }
 
 ///|
@@ -61,6 +66,8 @@ pub fn RecallRequest::new(
     use_vector: true,
     embedding_model: default_embedding_model,
     vector_min_score: 0.5,
+    is_owner: false,
+    owner_groups: [],
   }
 }
 
@@ -113,6 +120,19 @@ pub fn RecallRequest::with_vector_min_score(
 }
 
 ///|
+/// 打开「本群 → 私聊」的 owner 通道。
+///
+/// `groups` 是本群桶（私有通道里额外允许读取哪些群）；`is_owner = false`
+/// 时通道关闭，行为与之前一致。
+pub fn RecallRequest::with_owner_channel(
+  self : RecallRequest,
+  is_owner~ : Bool = true,
+  groups~ : Array[Bucket] = [],
+) -> RecallRequest {
+  { ..self, is_owner, owner_groups: groups, }
+}
+
+///|
 /// 召回命中。
 pub struct RecallHit {
   pub item : MemoryItem
@@ -159,6 +179,98 @@ fn visible(scene : RecallScene, visibility : Visibility) -> Bool {
 }
 
 ///|
+/// 查询改写用的疑问词 / 虚词表（长的在前，避免「我们」被「我」先切掉）。
+let query_stopwords : Array[String] = [
+  "还记得", "还记得吗", "告诉我", "请问", "帮我", "一下", "什么", "怎么",
+  "为什么", "哪个", "哪里", "记得", "知道", "我们", "你们", "他们", "我",
+  "你", "他", "她", "的", "了", "是", "吗", "呢", "啊", "吧", "和", "与",
+]
+
+///|
+/// 查询改写：把用户输入拆成关键词 / 实体候选，供召回逐词检索。
+///
+/// 规则化（不引分词模型）：
+/// 1. 去掉疑问词 / 语气词 / 常见虚词，替换成分隔符；
+/// 2. 按空白与中英文标点切段；
+/// 3. 丢掉 < 2 字符的碎片并去重；
+/// 4. 什么都没留下时退回原查询（不把整句丢掉）。
+///
+/// 例：`"阿澈喜欢什么？"` → `["阿澈喜欢"]`（「什么」去掉、问号变分隔）；
+/// `"阿澈，喜欢什么？"` → `["阿澈", "喜欢"]`；
+/// `"还记得我喜欢猫吗"` → `["喜欢猫"]`。
+///
+/// 注意：这里**没有**中文分词 / 命名实体识别，连续片段不会被切成
+/// 「实体 + 关键词」。要拆开需要词典或分词模型，V1 不做（记在差距清单 M4）。
+pub fn rewrite_query(query : String) -> Array[String] {
+  let mut normalized = query
+  for stopword in query_stopwords {
+    normalized = normalized.replace_all(old=stopword, new=" ")
+  }
+  for separator in [
+    "，", ",", "。", ".", "？", "?", "！", "!", "、", "：", ":", "；", ";",
+    "\n", "\t", "（", "）", "(", ")", "\"", "'", "“", "”",
+  ] {
+    normalized = normalized.replace_all(old=separator, new=" ")
+  }
+  let terms : Array[String] = []
+  for piece in normalized.split(" ") {
+    let term = piece.trim().to_owned()
+    if term.length() >= 2 && !terms.contains(term) {
+      terms.push(term)
+    }
+  }
+  if terms.length() == 0 {
+    let trimmed = query.trim().to_owned()
+    if trimmed != "" {
+      terms.push(trimmed)
+    }
+  }
+  terms
+}
+
+///|
+/// 「本群 → 私聊」的 owner 通道判定（spec 跨场景可见性）。
+///
+/// 只有同时满足才放行：
+/// - 场景是 Direct 且调用方是 owner；
+/// - 该记忆来自 owner 指定的本群桶，且 `visibility == Group`；
+/// - 它是「owner 相关事实」——成员档案（Profile）与成员关系（Relationship）；
+///   群内事件（Event）/ 群档案（Fact）/ 偏好（Preference）不跨场景。
+fn owner_channel_allows(
+  request : RecallRequest,
+  bucket_id : String,
+  kind : MemoryKind,
+  visibility : Visibility,
+) -> Bool {
+  guard request.scene is Direct && request.is_owner && visibility is Group else {
+    return false
+  }
+  guard kind is (Profile | Relationship) else {
+    return false
+  }
+  for bucket in request.owner_groups {
+    if bucket.id() == bucket_id {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// 本次召回要扫描的桶：本桶，加上 owner 通道放行的本群桶。
+fn searchable_buckets(request : RecallRequest) -> Array[String] {
+  let ids : Array[String] = [request.bucket.id()]
+  if request.scene is Direct && request.is_owner {
+    for bucket in request.owner_groups {
+      if !ids.contains(bucket.id()) {
+        ids.push(bucket.id())
+      }
+    }
+  }
+  ids
+}
+
+///|
 /// 候选表：`memory_id → (相关度, 来源)`；多路径命中取相关度更高者。
 fn put_candidate(
   table : Map[Int64, (Double, RecallSource)],
@@ -198,25 +310,29 @@ fn fts_candidates(
 /// 关键词降级候选：只在本桶内 `LIKE`（避免全表扫描）。
 fn keyword_candidates(
   db : @storage.Db,
-  bucket_id : String,
-  query : String,
+  request : RecallRequest,
+  terms : Array[String],
   table : Map[Int64, (Double, RecallSource)],
 ) -> Unit raise MemoryError {
-  if query == "" {
+  if request.query == "" {
     return
   }
-  let like_sql = "SELECT id FROM memories WHERE bucket_id = '" +
-    escape_sql(bucket_id) +
-    "' AND deleted_at IS NULL AND content LIKE '%" +
-    escape_sql(query) +
-    "%' LIMIT 100"
-  let rows = db.query_rows(like_sql) catch {
-    @storage.SqliteError::SqliteError(message~) =>
-      raise memory_error("召回失败：\{message}")
-    _ => raise memory_error("召回失败")
-  }
-  for row in rows {
-    put_candidate(table, row.get_int(0), KEYWORD_RELEVANCE, Keyword)
+  for bucket_id in searchable_buckets(request) {
+    for term in terms {
+      let like_sql = "SELECT id FROM memories WHERE bucket_id = '" +
+        escape_sql(bucket_id) +
+        "' AND deleted_at IS NULL AND content LIKE '%" +
+        escape_sql(term) +
+        "%' LIMIT 100"
+      let rows = db.query_rows(like_sql) catch {
+        @storage.SqliteError::SqliteError(message~) =>
+          raise memory_error("召回失败：\{message}")
+        _ => raise memory_error("召回失败")
+      }
+      for row in rows {
+        put_candidate(table, row.get_int(0), KEYWORD_RELEVANCE, Keyword)
+      }
+    }
   }
 }
 
@@ -282,15 +398,25 @@ pub fn recall(
 ) -> Array[RecallHit] raise MemoryError {
   let now = @env.now()
   let table : Map[Int64, (Double, RecallSource)] = Map([])
+  let terms = rewrite_query(request.query)
   if request.use_fts {
     fts_candidates(db, request.query, table)
+  }
+  // 查询改写：原句在 FTS 上没有命中时，用拆出来的关键词 / 实体再试
+  // （只在主路径空了才改写，保持原句精确匹配的优先级）。
+  if table.length() == 0 {
+    for term in terms {
+      if term != request.query {
+        fts_candidates(db, term, table)
+      }
+    }
   }
   if request.use_vector {
     vector_candidates(db, request, table)
   }
   // 降级：主路径没命中才用关键词（避免把 LIKE 当主召回用）。
   if table.length() == 0 {
-    keyword_candidates(db, request.bucket.id(), request.query, table)
+    keyword_candidates(db, request, terms, table)
   }
   let hits : Array[RecallHit] = []
   for id, (relevance, source) in table {
@@ -306,11 +432,18 @@ pub fn recall(
       Some(deleted) => if !deleted.is_null(0) { continue }
       None => continue
     }
-    // 只在本桶内（FTS 与向量都是全局索引，必须按桶过滤）
-    if value.bucket_id() != request.bucket.id() {
-      continue
-    }
-    if !visible(request.scene, value.visibility()) {
+    // 只在本桶内（FTS 与向量都是全局索引，必须按桶过滤）；
+    // owner 通道允许「本群 → 私聊」的成员档案 / 关系事实跨桶进来。
+    let owner_fact = owner_channel_allows(
+      request,
+      value.bucket_id(),
+      value.kind(),
+      value.visibility(),
+    )
+    let same_bucket = value.bucket_id() == request.bucket.id()
+    let allowed = (same_bucket || owner_fact) &&
+      (visible(request.scene, value.visibility()) || owner_fact)
+    if !allowed {
       continue
     }
     let score = value.importance().to_double() /

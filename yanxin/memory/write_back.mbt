@@ -206,17 +206,45 @@ pub fn write_back_turn(
   user_text : String,
   assistant_text~ : String = "",
   source_ref~ : String = "",
+  session_id~ : String = "",
+  seq~ : Int32 = 0,
   dedupe_threshold~ : Double = 0.9,
+  retries~ : Int32 = 0,
 ) -> WriteBackResult {
   let facts = extract_turn_facts(user_text, assistant_text)
+  // `source_ref` 没显式给时，用会话 + 消息序号拼出真实来源（可溯源到哪句话）。
+  let effective_ref = if source_ref != "" {
+    source_ref
+  } else if session_id != "" {
+    if seq > 0 {
+      "session:" + session_id + "#seq:" + seq.to_string()
+    } else {
+      "session:" + session_id
+    }
+  } else {
+    ""
+  }
   let mut written = 0
   let mut merged = 0
   let mut failed = 0
   let errors : Array[String] = []
   for fact in facts {
-    let (created, was_merged, error) = persist_fact(
-      db, bucket, fact, source, visibility, source_ref, dedupe_threshold,
-    )
+    let mut created = false
+    let mut was_merged = false
+    let mut error : String? = None
+    let mut attempt = 0
+    while attempt <= retries {
+      let (c, m, e) = persist_fact(
+        db, bucket, fact, source, visibility, effective_ref, dedupe_threshold,
+      )
+      created = c
+      was_merged = m
+      error = e
+      match e {
+        Some(_) => attempt = attempt + 1
+        None => break
+      }
+    }
     if created {
       written = written + 1
     }
@@ -246,16 +274,77 @@ pub fn write_back_message(
   visibility : Visibility,
   text : String,
   dedupe_threshold~ : Double = 0.9,
+  source_ref~ : String = "",
 ) -> Int32 {
   let facts = extract_facts(text)
   let mut handled = 0
   for fact in facts {
     let (created, merged, _) = persist_fact(
-      db, bucket, fact, source, visibility, "", dedupe_threshold,
+      db, bucket, fact, source, visibility, source_ref, dedupe_threshold,
     )
     if created || merged {
       handled = handled + 1
     }
   }
   handled
+}
+
+///|
+/// 带日志的写回：跑完 `write_back_turn` 后，把失败写进 `foundation/log`
+/// （`event = memory_write_back_failed`）。
+///
+/// 日志只记元数据（桶、来源、失败条数、重试次数、错误文本），**不记**用户
+/// 消息正文。写回失败仍然不抛出：失败条数由返回值给出，调用方可以下一轮
+/// 用同样的输入重试（`write_back_turn` 走去重，重试是幂等的）。
+pub async fn write_back_turn_logged(
+  db : @storage.Db,
+  log : @log.Logger,
+  bucket : Bucket,
+  source : String,
+  visibility : Visibility,
+  user_text : String,
+  assistant_text~ : String = "",
+  source_ref~ : String = "",
+  session_id~ : String = "",
+  seq~ : Int32 = 0,
+  dedupe_threshold~ : Double = 0.9,
+  retries~ : Int32 = 0,
+) -> WriteBackResult {
+  let result = write_back_turn(
+    db,
+    bucket,
+    source,
+    visibility,
+    user_text,
+    assistant_text~,
+    source_ref~,
+    session_id~,
+    seq~,
+    dedupe_threshold~,
+    retries~,
+  )
+  if result.failed() > 0 {
+    let first_error = if result.errors().length() > 0 {
+      result.errors()[0]
+    } else {
+      ""
+    }
+    log.log(
+      @log.Warn,
+      "memory",
+      "记忆写回失败",
+      category="memory",
+      event="memory_write_back_failed",
+      metadata=@log.redact_json({
+        "bucket_id": Json::string(bucket.id()),
+        "source": Json::string(source),
+        "failed": Json::number(result.failed().to_double()),
+        "retries": Json::number(retries.to_double()),
+        "error": Json::string(first_error),
+      }),
+    ) catch {
+      _ => ()
+    }
+  }
+  result
 }

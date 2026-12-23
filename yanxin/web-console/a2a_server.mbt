@@ -134,7 +134,7 @@ pub async fn handle_a2a_rpc(
       let reply_ref : Ref[String] = Ref("")
       let error_ref : Ref[String] = Ref("")
       @async.with_task_group(group => {
-        let bundle = build_agent_tools(app, group)
+        let bundle = build_agent_tools(app, group, agent_id~)
         let outcome = stream_message(
           app.db,
           app.data_dir,

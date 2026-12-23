@@ -41,12 +41,17 @@ pub struct ContextOutput {
 /// 顺序：
 /// 1. 人格三件套（system）
 /// 2. 模式提示（system）
-/// 3. 相关记忆（system）
-/// 4. 历史消息（从最新往回填，直到预算用完）
+/// 3. 注入器追加的 system 消息（`injector~`，默认无）
+/// 4. 相关记忆（system，先过 `reranker~` 重排）
+/// 5. 历史消息（从最新往回填，直到预算用完）
 ///
 /// 历史按「保最近」裁剪：预算不足时丢弃最旧的。
-/// 固定注入（1–3）不受预算裁剪——人格与模式是 Agent 之所以是它自己的前提。
-pub fn assemble(input : ContextInput) -> ContextOutput {
+/// 固定注入（1–4）不受预算裁剪——人格与模式是 Agent 之所以是它自己的前提。
+pub fn assemble(
+  input : ContextInput,
+  injector~ : &ContextInjector? = None,
+  reranker~ : &Reranker? = None,
+) -> ContextOutput {
   let messages : Array[Message] = []
   let mut used : Int32 = 0
   for message in input.persona {
@@ -58,7 +63,22 @@ pub fn assemble(input : ContextInput) -> ContextOutput {
     messages.push(prompt)
     used = used + estimate_message_tokens(prompt)
   }
-  for message in input.memory {
+  let injected = match injector {
+    Some(value) => (value).inject(input)
+    None => {
+      let empty : Array[Message] = []
+      empty
+    }
+  }
+  for message in injected {
+    messages.push(message)
+    used = used + estimate_message_tokens(message)
+  }
+  let memory = match reranker {
+    Some(value) => (value).rerank(input.memory)
+    None => input.memory
+  }
+  for message in memory {
     messages.push(message)
     used = used + estimate_message_tokens(message)
   }

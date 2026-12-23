@@ -8,6 +8,8 @@ import {
   "aoye/yanxin/foundation/secrets",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
+  "aoye/yanxin/scheduler",
+  "aoye/yanxin/tool-runtime",
   "moonbitlang/async",
   "moonbitlang/async/aqueue",
   "moonbitlang/async/http",
@@ -30,13 +32,15 @@ pub async fn append_log(String, String, String, String) -> Unit
 
 pub async fn browse_files(ConsoleApp, String) -> ActionOutcome
 
-pub async fn build_agent_tools(ConsoleApp, @async.TaskGroup[Unit]) -> ToolBundle
+pub async fn build_agent_tools(ConsoleApp, @async.TaskGroup[Unit], agent_id? : String) -> ToolBundle
 
-pub async fn build_builtin_tools(ConsoleApp, Array[String]) -> Map[String, @agent-engine.RegisteredTool]
+pub async fn build_builtin_tools(ConsoleApp, Array[String], agent_id? : String) -> Map[String, @agent-engine.RegisteredTool]
 
 pub fn build_session_cookie(String, max_age_seconds? : Int32) -> String
 
 pub fn cancel_task(ConsoleApp, @json.Json) -> ActionOutcome
+
+pub async fn channel_is_owner(ConsoleApp, String, String, String) -> Bool
 
 pub fn channel_name(String) -> String
 
@@ -79,6 +83,8 @@ pub async fn ensure_a2a_token(String) -> String
 pub fn escape_sql(String) -> String
 
 pub async fn files_action(ConsoleApp, String, String, @json.Json) -> ActionOutcome
+
+pub async fn fire_scheduled_job(ConsoleApp, @scheduler.Job) -> Unit
 
 pub fn format_sse(String, @json.Json) -> String
 
@@ -178,9 +184,13 @@ pub fn routes() -> Array[Route]
 
 pub async fn run_channels(ConsoleApp) -> Unit
 
+pub async fn run_milky_account(ConsoleApp, @channel-gateway.ChannelAccount) -> Unit
+
+pub async fn run_onebot11_account(ConsoleApp, @channel-gateway.ChannelAccount) -> Unit
+
 pub async fn run_qq_official_account(ConsoleApp, @channel-gateway.ChannelAccount) -> Unit
 
-pub async fn save_a2a_agent(String, String, String, Bool) -> ConfigResult
+pub async fn save_a2a_agent(String, String, String, Bool, token? : String) -> ConfigResult
 
 pub async fn save_mcp_server(String, String, String, String, String, String, String, String, Bool) -> ConfigResult
 
@@ -203,6 +213,8 @@ pub fn sha256_hex_string(String) -> String
 pub fn sse_channel_for_path(String) -> String
 
 pub fn sse_hub_for(String) -> SseHub
+
+pub async fn start_scheduler(ConsoleApp, poll_interval_ms? : Int32) -> Unit
 
 pub async fn store_api_key(String, String, String) -> Bool
 
@@ -306,6 +318,8 @@ pub struct ConsoleApp {
   auth : AuthStore
   data_dir : String
   terminal : TerminalBridge
+  scheduler : @scheduler.Scheduler
+  tool_terminal : @tool-runtime.TerminalManager
 }
 pub fn ConsoleApp::new(@storage.Db, data_dir? : String) -> Self
 

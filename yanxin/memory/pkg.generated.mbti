@@ -2,6 +2,7 @@
 package "aoye/yanxin/memory"
 
 import {
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/storage",
 }
 
@@ -24,6 +25,8 @@ pub fn hash_embedding(String, dim? : Int32) -> Array[Double]
 
 pub fn import_reme_json(@storage.Db, Bucket, String, source? : String) -> Int32 raise MemoryError
 
+pub fn import_reme_markdown(@storage.Db, Bucket, String, source? : String) -> Int32 raise MemoryError
+
 pub fn index_embedding(@storage.Db, Int64, String, model? : String) -> Unit raise EmbeddingError
 
 pub fn list_imports(@storage.Db) -> Array[(String, UInt64, Int32)] raise MemoryError
@@ -38,13 +41,19 @@ pub fn purge_memory(@storage.Db, Int64) -> Unit raise MemoryError
 
 pub fn recall(@storage.Db, RecallRequest) -> Array[RecallHit] raise MemoryError
 
+pub fn rewrite_query(String) -> Array[String]
+
 pub fn save_embedding(@storage.Db, Int64, String, Array[Double]) -> Unit raise EmbeddingError
 
 pub fn soft_delete_memory(@storage.Db, Int64) -> Unit raise MemoryError
 
-pub fn write_back_message(@storage.Db, Bucket, String, Visibility, String, dedupe_threshold? : Double) -> Int32
+pub fn sqlite_backend(@storage.Db) -> &MemoryBackend
 
-pub fn write_back_turn(@storage.Db, Bucket, String, Visibility, String, assistant_text? : String, source_ref? : String, dedupe_threshold? : Double) -> WriteBackResult
+pub fn write_back_message(@storage.Db, Bucket, String, Visibility, String, dedupe_threshold? : Double, source_ref? : String) -> Int32
+
+pub fn write_back_turn(@storage.Db, Bucket, String, Visibility, String, assistant_text? : String, source_ref? : String, session_id? : String, seq? : Int32, dedupe_threshold? : Double, retries? : Int32) -> WriteBackResult
+
+pub async fn write_back_turn_logged(@storage.Db, @log.Logger, Bucket, String, Visibility, String, assistant_text? : String, source_ref? : String, session_id? : String, seq? : Int32, dedupe_threshold? : Double, retries? : Int32) -> WriteBackResult
 
 pub fn write_memory(@storage.Db, Bucket, MemoryKind, String, String, Visibility, importance? : Int32, source_ref? : String) -> MemoryItem raise MemoryError
 
@@ -138,12 +147,15 @@ pub struct RecallRequest {
   use_vector : Bool
   embedding_model : String
   vector_min_score : Double
+  is_owner : Bool
+  owner_groups : Array[Bucket]
 }
 pub fn RecallRequest::new(Bucket, RecallScene, String) -> Self
 pub fn RecallRequest::with_embedding_model(Self, String) -> Self
 pub fn RecallRequest::with_fts(Self, enabled? : Bool) -> Self
 pub fn RecallRequest::with_limit(Self, Int32) -> Self
 pub fn RecallRequest::with_max_tokens(Self, Int32) -> Self
+pub fn RecallRequest::with_owner_channel(Self, is_owner? : Bool, groups? : Array[Bucket]) -> Self
 pub fn RecallRequest::with_vector(Self, enabled? : Bool) -> Self
 pub fn RecallRequest::with_vector_min_score(Self, Double) -> Self
 
@@ -197,6 +209,7 @@ pub fn WriteBackResult::written(Self) -> Int32
 // Traits
 pub trait MemoryBackend {
   fn recall(Self, Bucket, String, Int32) -> Array[MemoryItem] raise MemoryError
+  fn recall_scene(Self, Bucket, String, Int32, RecallScene) -> Array[MemoryItem] raise MemoryError
   fn write(Self, Bucket, MemoryKind, String, String, Visibility, importance~ : Int32) -> MemoryItem raise MemoryError
   fn forget(Self, Int64) -> Unit raise MemoryError
   fn list(Self, String, Int32, Int32) -> Array[MemoryItem] raise MemoryError

@@ -22,11 +22,22 @@ pub struct ConsoleApp {
   auth : AuthStore
   data_dir : String
   terminal : TerminalBridge
+  /// 进程内唯一的调度器实例（`serve` 里跑它的 `run`，`schedule_*` 工具也用它）。
+  scheduler : @scheduler.Scheduler
+  /// 对话侧终端工具用的 PTY 管理器（与 WebSocket 的 `TerminalBridge` 分开）。
+  tool_terminal : @tool-runtime.TerminalManager
 }
 
 ///|
 pub fn ConsoleApp::new(db : @storage.Db, data_dir~ : String = "") -> ConsoleApp {
-  { db, auth: AuthStore::new(db), data_dir, terminal: TerminalBridge::new(), }
+  {
+    db,
+    auth: AuthStore::new(db),
+    data_dir,
+    terminal: TerminalBridge::new(),
+    scheduler: @scheduler.Scheduler::new(db),
+    tool_terminal: @tool-runtime.TerminalManager::new(),
+  }
 }
 
 ///|
@@ -1150,6 +1161,7 @@ async fn dispatch_api(
         body_string(body, "name"),
         body_string(body, "base_url"),
         enabled_of(body),
+        token=body_string(body, "token"),
       ) catch {
         _ => ConfigErr("internal_error")
       }
@@ -1367,7 +1379,7 @@ async fn dispatch_api(
       let kind = @scheduler.JobKind::from_string(kind_text) catch {
         _ => return ApiResult::new(400, json_error("invalid_kind"))
       }
-      let scheduler = @scheduler.Scheduler::new(app.db)
+      let scheduler = app.scheduler
       let job_id = if id != "" { id } else { "job-" + @env.now().to_string() }
       let payload = body_string(body, "payload")
       let draft = @scheduler.Job::new(job_id, name, kind, spec, payload~)

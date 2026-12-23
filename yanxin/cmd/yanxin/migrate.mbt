@@ -345,11 +345,15 @@ fn print_migration_report(
 async fn apply_migration(
   to : String,
   entries : Array[MigrationEntry],
+  audit_argv~ : Array[String] = [],
 ) -> Unit {
   let target_dirs = @platform.data_dirs(to)
   @platform.ensure_layout(target_dirs) catch {
     error => {
       println("创建数据目录失败：\{error}")
+      append_cli_audit(
+        to, "migrate", audit_argv, false, detail="创建数据目录失败：\{error}",
+      )
       @env.exit(1)
     }
   }
@@ -368,6 +372,9 @@ async fn apply_migration(
   let db = @storage.Db::open(target_dirs.db_file) catch {
     @storage.SqliteError::SqliteError(message~) => {
       println("打开数据库失败：\{message}")
+      append_cli_audit(
+        to, "migrate", audit_argv, false, detail="打开数据库失败：\{message}",
+      )
       @env.exit(1)
     }
   }
@@ -381,6 +388,9 @@ async fn apply_migration(
     @storage.SqliteError::SqliteError(message~) => {
       println("数据库迁移失败：\{message}")
       db.close()
+      append_cli_audit(
+        to, "migrate", audit_argv, false, detail="数据库迁移失败：\{message}",
+      )
       @env.exit(1)
     }
   }
@@ -388,6 +398,9 @@ async fn apply_migration(
     @agent-engine.AgentError::AgentError(message~) => {
       println("创建迁移 Agent 失败：\{message}")
       db.close()
+      append_cli_audit(
+        to, "migrate", audit_argv, false, detail="创建迁移 Agent 失败：\{message}",
+      )
       @env.exit(1)
     }
   }
@@ -400,6 +413,9 @@ async fn apply_migration(
     @memory.BucketError::BucketError(message~) => {
       println("创建记忆桶失败：\{message}")
       db.close()
+      append_cli_audit(
+        to, "migrate", audit_argv, false, detail="创建记忆桶失败：\{message}",
+      )
       @env.exit(1)
     }
   }
@@ -446,25 +462,34 @@ async fn apply_migration(
   println(
     "迁移完成：\{agent_dir}（文件 \{copied} 个，记忆文件 \{memory_files} 个，导入记忆 \{memories} 条）",
   )
+  append_cli_audit(
+    to,
+    "migrate",
+    audit_argv,
+    true,
+    detail="files=\{copied} memory_files=\{memory_files} memories=\{memories}",
+  )
 }
 
 ///|
 /// `yanxin migrate --from <旧目录> --to <新数据目录> [--dry-run]`
 async fn command_migrate(args : Array[String]) -> Unit {
-  let from = match arg_value(args, "--from") {
-    Some(value) => value
-    None => {
-      println("migrate 需要 --from <旧研心目录>")
-      @env.exit(2)
-    }
-  }
   let dirs = @platform.data_dirs(data_dir_from_args(args))
   let to = match arg_value(args, "--to") {
     Some(value) => value
     None => dirs.root
   }
+  let from = match arg_value(args, "--from") {
+    Some(value) => value
+    None => {
+      println("migrate 需要 --from <旧研心目录>")
+      append_cli_audit(to, "migrate", args, false, detail="缺少 --from")
+      @env.exit(2)
+    }
+  }
   if !@fs.exists(from) {
     println("旧目录不存在：\{from}")
+    append_cli_audit(to, "migrate", args, false, detail="旧目录不存在：\{from}")
     @env.exit(1)
   }
   let dry_run = has_flag(args, "--dry-run")
@@ -472,7 +497,10 @@ async fn command_migrate(args : Array[String]) -> Unit {
   let unmapped = list_unmapped(from)
   print_migration_report(from, to, dry_run, entries, unmapped)
   if dry_run {
+    append_cli_audit(
+      to, "migrate", args, true, detail="dry_run entries=\{entries.length().to_string()}",
+    )
     return
   }
-  apply_migration(to, entries)
+  apply_migration(to, entries, audit_argv=args)
 }

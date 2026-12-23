@@ -168,6 +168,36 @@ async fn audit_tool_call(
 }
 
 ///|
+/// 写一条 Agent 循环日志（经 `foundation/log`）。
+///
+/// 只记元数据（session / agent / 工具名 / 计数 / 耗时 / 状态码），**不记**
+/// prompt、消息正文、工具结果正文与密钥；`metadata` 还会再过一遍
+/// `redact_json`，即使上层手滑塞了敏感键也不会落盘。
+async fn log_loop(
+  logger : @log.Logger?,
+  level : @log.LogLevel,
+  event : String,
+  message : String,
+  metadata : Json,
+) -> Unit noraise {
+  match logger {
+    Some(logger) => {
+      logger.log(
+        level,
+        "agent-engine",
+        message,
+        category="agent",
+        event~,
+        metadata=@log.redact_json(metadata),
+      ) catch {
+        _ => ()
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 /// 把一次模型调用记进 `llm_usage`（经 llm-gateway 的 `record_usage`）。
 ///
 /// 写失败静默跳过：用量观测断掉不该让对话失败。`task_id` 当前为空（循环

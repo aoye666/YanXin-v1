@@ -1201,7 +1201,7 @@ async fn serve_chat_stream(
   }
   @async.with_task_group(group => {
     // 每次对话按配置连一次 MCP / A2A，工具随请求生灭。
-    let bundle = build_agent_tools(app, group)
+    let bundle = build_agent_tools(app, group, agent_id~)
     for warning in bundle.warnings {
       push("notice", warning)
     }
@@ -1346,10 +1346,14 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
 /// `OSError("@socket.TcpServer::new(): Address already in use")`）。
 pub async fn serve(app : ConsoleApp, addr : @socket.Addr) -> Unit {
   let server = @socket.TcpServer(addr, reuse_addr=true)
-  // 渠道运行时和 HTTP 并列跑：账号连不上不影响控制台，控制台挂了也不影响
-  // 已建立的渠道连接（各自 catch，谁都不拖死对方）。
+  // 渠道运行时、调度循环和 HTTP 并列跑：账号连不上不影响控制台，控制台挂了
+  // 也不影响已建立的渠道连接（各自 catch，谁都不拖死对方）。
+  // 调度循环会按 `scheduled_jobs` 到点触发 Agent（见 scheduler_runtime.mbt）。
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => run_channels(app) catch { _ => () })
+    group.spawn_bg(no_wait=true, () => {
+      start_scheduler(app) catch { _ => () }
+    })
     for ;; {
       serve_once(app, server)
     }

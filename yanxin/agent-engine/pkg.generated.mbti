@@ -3,6 +3,7 @@ package "aoye/yanxin/agent-engine"
 
 import {
   "aoye/yanxin/foundation/audit",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/llm-gateway",
   "moonbitlang/core/json",
@@ -13,7 +14,7 @@ pub fn agent_engine_migration() -> @storage.Migration
 
 pub fn agent_engine_reasoning_migration() -> @storage.Migration
 
-pub fn assemble(ContextInput) -> ContextOutput
+pub fn assemble(ContextInput, injector? : &ContextInjector?, reranker? : &Reranker?) -> ContextOutput
 
 pub fn attachment_ref(String, String, Int64) -> @json.Json
 
@@ -23,6 +24,10 @@ pub fn builtin_modes() -> Array[Mode]
 
 pub fn decode_json_array(String) -> Array[@json.Json]
 
+pub fn default_compression_plan(Array[(Int32, Message)], Int32, Int32, Int32) -> CompressionPlan?
+
+pub fn default_compression_strategy() -> &CompressionStrategy
+
 pub fn encode_json_array(Array[@json.Json]) -> String
 
 pub fn estimate_message_tokens(Message) -> Int32
@@ -31,9 +36,11 @@ pub fn parse_command(String) -> ApprovalMode?
 
 pub fn parse_tool_call(@json.Json) -> (String, String, @json.Json) raise AgentLoopError
 
-pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig, memory? : Array[Message], audit? : @audit.AuditLog?) -> Reply raise AgentLoopError
+pub async fn run_once(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, LoopConfig, memory? : Array[Message], audit? : @audit.AuditLog?, logger? : @log.Logger?, strategy? : &CompressionStrategy?) -> Reply raise AgentLoopError
 
-pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, (String) -> Unit, LoopConfig, on_think? : (String) -> Unit, on_tool? : (String) -> Unit, memory? : Array[Message], audit? : @audit.AuditLog?) -> Reply raise AgentLoopError
+pub async fn run_stream(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, Agent, Session, Mode, ApprovalGate, Map[String, RegisteredTool], String, (String) -> Unit, LoopConfig, on_think? : (String) -> Unit, on_tool? : (String) -> Unit, memory? : Array[Message], audit? : @audit.AuditLog?, logger? : @log.Logger?, strategy? : &CompressionStrategy?) -> Reply raise AgentLoopError
+
+pub fn summarize_transcript(Array[Message], max_chars? : Int32) -> String
 
 pub fn truncate_tool_result(@json.Json, max_tokens~ : Int32) -> (@json.Json, Bool)
 
@@ -112,6 +119,9 @@ pub struct Compression {
   tokens_after : Int32
   reverted : Bool
 }
+pub fn Compression::active_ranges(@storage.Db, String) -> Array[Self] raise CompressError
+pub async fn Compression::compress(@storage.Db, @llm-gateway.GatewayConfig, (String) -> String, String, Int32, Int32, Array[Message], model_alias? : String, provider_name? : String, model_name? : String) -> Self raise CompressError
+pub fn Compression::context_history(@storage.Db, String, Array[(Int32, Message)]) -> Array[Message] raise CompressError
 pub fn Compression::from_seq(Self) -> Int32
 pub fn Compression::id(Self) -> Int64
 pub fn Compression::list(@storage.Db, String) -> Array[Self] raise CompressError
@@ -119,10 +129,19 @@ pub fn Compression::record(@storage.Db, String, Int32, Int32, String, Int32, Int
 pub fn Compression::revert(@storage.Db, Int64) -> String raise CompressError
 pub fn Compression::reverted(Self) -> Bool
 pub fn Compression::session_id(Self) -> String
+pub async fn Compression::summarize(@llm-gateway.GatewayConfig, (String) -> String, Array[Message], model_alias? : String, provider_name? : String, model_name? : String, max_chars? : Int32) -> String raise CompressError
 pub fn Compression::summary(Self) -> String
 pub fn Compression::to_seq(Self) -> Int32
 pub fn Compression::tokens_after(Self) -> Int32
 pub fn Compression::tokens_before(Self) -> Int32
+pub fn Compression::visible_pairs(@storage.Db, String, Array[(Int32, Message)]) -> Array[(Int32, Message)] raise CompressError
+
+pub struct CompressionPlan {
+  from_seq : Int32
+  to_seq : Int32
+  messages : Array[Message]
+}
+pub fn CompressionPlan::new(Int32, Int32, Array[Message]) -> Self
 
 pub struct ContextInput {
   persona : Array[Message]
@@ -145,6 +164,9 @@ pub(all) enum Decision {
   Deny(String)
 }
 
+pub struct KeepOrderReranker {
+}
+
 pub struct LoopConfig {
   model_alias : String
   budget_tokens : Int32
@@ -152,13 +174,18 @@ pub struct LoopConfig {
   provider_name : String
   model_name : String
   tool_result_max_tokens : Int32
+  compress_threshold_tokens : Int32
+  keep_recent_messages : Int32
 }
+pub fn LoopConfig::compress_threshold_tokens(Self) -> Int32
 pub fn LoopConfig::new(String) -> Self
 pub fn LoopConfig::tool_result_max_tokens(Self) -> Int32
 pub fn LoopConfig::with_budget(Self, Int32) -> Self
+pub fn LoopConfig::with_compression(Self, threshold_tokens? : Int32, keep_recent? : Int32) -> Self
 pub fn LoopConfig::with_max_turns(Self, Int32) -> Self
 pub fn LoopConfig::with_provider(Self, String, String) -> Self
 pub fn LoopConfig::with_tool_result_max_tokens(Self, Int32) -> Self
+pub fn LoopConfig::without_compression(Self) -> Self
 
 pub(all) enum MemoryVisibility {
   SessionOnly
@@ -205,6 +232,9 @@ pub(all) enum ModeKind {
 }
 pub fn ModeKind::from_string(String) -> Self raise ModeError
 pub fn ModeKind::to_string(Self) -> String
+
+pub struct NoopInjector {
+}
 
 pub struct RegisteredTool {
   name : String
@@ -275,10 +305,13 @@ pub struct Task {
   workspace : String
 }
 pub fn Task::agent_id(Self) -> String
+pub fn Task::cancel(@storage.Db, String) -> TaskState raise TaskError
 pub fn Task::create(@storage.Db, String, String?, String, String) -> Self raise TaskError
 pub fn Task::find(@storage.Db, String) -> Self? raise TaskError
 pub fn Task::finish_run(@storage.Db, Int64, Int32, String) -> Unit raise TaskError
 pub fn Task::id(Self) -> String
+pub fn Task::pause(@storage.Db, String) -> Unit raise TaskError
+pub fn Task::resume(@storage.Db, String) -> Unit raise TaskError
 pub fn Task::session_id(Self) -> String?
 pub fn Task::start_run(@storage.Db, String, Int32) -> Int64 raise TaskError
 pub fn Task::state(Self) -> TaskState
@@ -296,7 +329,12 @@ pub(all) enum TaskState {
 }
 pub fn TaskState::can_transition(Self, Self) -> Bool
 pub fn TaskState::from_string(String) -> Self raise TaskError
+pub fn TaskState::is_terminal(Self) -> Bool
 pub fn TaskState::to_string(Self) -> String
+
+pub struct ThresholdCompressionStrategy {
+}
+pub fn ThresholdCompressionStrategy::new() -> Self
 
 pub(all) enum ToolPermission {
   ReadOnly
@@ -309,3 +347,14 @@ pub fn ToolPermission::to_string(Self) -> String
 pub type ToolHandler = async (@json.Json) -> @json.Json
 
 // Traits
+pub(open) trait CompressionStrategy {
+  fn plan(Self, Array[(Int32, Message)], Int32, Int32, Int32) -> CompressionPlan?
+}
+
+pub(open) trait ContextInjector {
+  fn inject(Self, ContextInput) -> Array[Message]
+}
+
+pub(open) trait Reranker {
+  fn rerank(Self, Array[Message]) -> Array[Message]
+}

@@ -58,6 +58,11 @@ pub struct LoopConfig {
   model_name : String
   /// 单个工具结果保留的最大 token 数；`<= 0` 表示不截断。
   tool_result_max_tokens : Int32
+  /// 自动摘要压缩阈值（历史 token 估算）：超过就压缩旧消息。
+  /// `0` = 关闭；`< 0` = 跟随 `budget_tokens`（默认：超预算才触发）。
+  compress_threshold_tokens : Int32
+  /// 压缩时保留不摘要的最近消息条数。
+  keep_recent_messages : Int32
 }
 
 ///|
@@ -69,6 +74,8 @@ pub fn LoopConfig::new(model_alias : String) -> LoopConfig {
     provider_name: "",
     model_name: "",
     tool_result_max_tokens: 4096,
+    compress_threshold_tokens: -1,
+    keep_recent_messages: 6,
   }
 }
 
@@ -110,6 +117,35 @@ pub fn LoopConfig::with_tool_result_max_tokens(
 ///|
 pub fn LoopConfig::tool_result_max_tokens(self : LoopConfig) -> Int32 {
   self.tool_result_max_tokens
+}
+
+///|
+/// 打开 / 调整自动摘要压缩。
+///
+/// `threshold_tokens` 是历史 token 估算的触发线（`< 0` 跟随 `budget_tokens`，
+/// `0` 关闭）；`keep_recent` 是压缩时保留原样的最近消息条数。
+pub fn LoopConfig::with_compression(
+  self : LoopConfig,
+  threshold_tokens~ : Int32 = -1,
+  keep_recent~ : Int32 = 6,
+) -> LoopConfig {
+  {
+    ..self,
+    compress_threshold_tokens: threshold_tokens,
+    keep_recent_messages: if keep_recent < 0 { 0 } else { keep_recent },
+  }
+}
+
+///|
+/// 关闭自动摘要压缩（阈值置 0）。
+pub fn LoopConfig::without_compression(self : LoopConfig) -> LoopConfig {
+  { ..self, compress_threshold_tokens: 0 }
+}
+
+///|
+/// 自动摘要压缩阈值（负数表示跟随预算）。
+pub fn LoopConfig::compress_threshold_tokens(self : LoopConfig) -> Int32 {
+  self.compress_threshold_tokens
 }
 
 ///|
@@ -192,6 +228,127 @@ pub fn parse_tool_call(
 }
 
 ///|
+/// 估算一组消息的 token 总量。
+fn estimate_history_tokens(messages : Array[Message]) -> Int32 {
+  let mut total = 0
+  for message in messages {
+    total = total + estimate_message_tokens(message)
+  }
+  total
+}
+
+///|
+/// 把 `(seq, message)` 列表摊平成消息数组（不经过压缩过滤）。
+fn raw_messages(pairs : Array[(Int32, Message)]) -> Array[Message] {
+  let out : Array[Message] = []
+  for pair in pairs {
+    out.push(pair.1)
+  }
+  out
+}
+
+///|
+/// 自动摘要压缩：历史（生效摘要 + 仍可见的原始消息）的 token 估算超过阈值
+/// 时，把最近 `keep_recent_messages` 条以外的旧消息交给 LLM 摘要，落一条
+/// `compressions` 记录，之后这些原消息不再进上下文（但仍在 `messages` 表里，
+/// 可查看、可 `Compression::revert` 回滚）。
+///
+/// 触发条件（`LoopConfig`）：
+/// - `compress_threshold_tokens < 0`（默认）：阈值 = `budget_tokens`，即历史
+///   超过本轮的 token 预算才压缩；`0` 关闭；正数就是显式阈值。
+/// - 仍可见的消息数必须多于 `keep_recent_messages + 1`，否则没有可压的旧消息。
+///
+/// 任何一步失败都静默跳过（本轮照常对话）：压缩是上下文治理的优化，
+/// 不该让一次对话因为摘要调用失败而失败。返回本轮新增的压缩记录数。
+async fn maybe_compact(
+  db : @storage.Db,
+  gateway : @llm-gateway.GatewayConfig,
+  key_lookup : (String) -> String,
+  session : Session,
+  config : LoopConfig,
+  history : Array[(Int32, Message)],
+  logger : @log.Logger?,
+  strategy : (&CompressionStrategy)?,
+) -> Int32 noraise {
+  let threshold = if config.compress_threshold_tokens < 0 {
+    config.budget_tokens
+  } else {
+    config.compress_threshold_tokens
+  }
+  if threshold <= 0 {
+    return 0
+  }
+  let context_history = Compression::context_history(db, session.id(), history) catch {
+    _ => return 0
+  }
+  let context_tokens = estimate_history_tokens(context_history)
+  let visible = Compression::visible_pairs(db, session.id(), history) catch {
+    _ => return 0
+  }
+  let keep = if config.keep_recent_messages > 0 {
+    config.keep_recent_messages
+  } else {
+    0
+  }
+  // 压缩策略注入点：默认按阈值压旧消息；传入 `strategy~` 就由它决定。
+  let strategy : &CompressionStrategy = match strategy {
+    Some(value) => value
+    None => default_compression_strategy()
+  }
+  let plan = strategy.plan(visible, context_tokens, threshold, keep)
+  let plan = match plan {
+    Some(value) => value
+    None => return 0
+  }
+  let old = plan.messages
+  let from_seq = plan.from_seq
+  let to_seq = plan.to_seq
+  let record = Compression::compress(
+    db,
+    gateway,
+    key_lookup,
+    session.id(),
+    from_seq,
+    to_seq,
+    old,
+    model_alias=config.model_alias,
+    provider_name=config.provider_name,
+    model_name=config.model_name,
+  ) catch {
+    error => {
+      log_loop(
+        logger,
+        @log.Warn,
+        "context_compact_failed",
+        "自动摘要压缩失败，本轮不压缩",
+        Json::object({
+          "agent_id": Json::string(session.agent_id()),
+          "session_id": Json::string(session.id()),
+        }),
+      )
+      ignore(error)
+      return 0
+    }
+  }
+  log_loop(
+    logger,
+    @log.Info,
+    "context_compressed",
+    "自动摘要压缩",
+    Json::object({
+      "agent_id": Json::string(session.agent_id()),
+      "session_id": Json::string(session.id()),
+      "from_seq": Json::number(from_seq.to_double()),
+      "to_seq": Json::number(to_seq.to_double()),
+      "messages": Json::number(old.length().to_double()),
+      "tokens_before": Json::number(record.tokens_before().to_double()),
+      "tokens_after": Json::number(record.tokens_after().to_double()),
+    }),
+  )
+  1
+}
+
+///|
 /// 跑一次 Agent 循环：组装上下文 → 调模型 → 执行工具 → 落库。
 ///
 /// 流程：
@@ -218,6 +375,8 @@ pub async fn run_once(
   config : LoopConfig,
   memory~ : Array[Message] = [],
   audit~ : @audit.AuditLog? = None,
+  logger~ : @log.Logger? = None,
+  strategy~ : (&CompressionStrategy)? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -229,8 +388,23 @@ pub async fn run_once(
       persona_messages.push(Message::new(System, text))
     }
   }
-  let history = Session::tail(db, session.id(), limit=200) catch {
+  let history_pairs = Session::tail_with_seq(db, session.id(), limit=200) catch {
     _ => raise loop_error("读取历史失败")
+  }
+  ignore(
+    maybe_compact(
+    db,
+    gateway,
+    key_lookup,
+    session,
+    config,
+    history_pairs,
+    logger,
+    strategy,
+  ),
+  )
+  let history = Compression::context_history(db, session.id(), history_pairs) catch {
+    _ => raw_messages(history_pairs)
   }
   let context = assemble(
     ContextInput::new(
@@ -240,6 +414,21 @@ pub async fn run_once(
       history~,
       budget_tokens=config.budget_tokens,
     ),
+  )
+  log_loop(
+    logger,
+    @log.Info,
+    "context_assembled",
+    "组装上下文",
+    Json::object({
+      "agent_id": Json::string(agent.id()),
+      "session_id": Json::string(session.id()),
+      "history_messages": Json::number(history.length().to_double()),
+      "memory_messages": Json::number(memory.length().to_double()),
+      "context_messages": Json::number(context.messages.length().to_double()),
+      "context_tokens": Json::number(context.tokens.to_double()),
+      "dropped": Json::number(context.dropped.to_double()),
+    }),
   )
   let openai_messages : Array[Json] = []
   for message in context.messages {
@@ -278,6 +467,20 @@ pub async fn run_once(
             "error",
             @llm-gateway.LlmError::error_code(error),
           )
+          log_loop(
+            logger,
+            @log.Error,
+            "model_call_failed",
+            "模型调用失败",
+            Json::object({
+              "agent_id": Json::string(agent.id()),
+              "session_id": Json::string(session.id()),
+              "provider": Json::string(config.provider_name),
+              "model": Json::string(config.model_name),
+              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+            }),
+          )
           raise loop_error("模型调用失败")
         }
       }
@@ -301,6 +504,20 @@ pub async fn run_once(
             "error",
             @llm-gateway.LlmError::error_code(error),
           )
+          log_loop(
+            logger,
+            @log.Error,
+            "model_call_failed",
+            "模型调用失败",
+            Json::object({
+              "agent_id": Json::string(agent.id()),
+              "session_id": Json::string(session.id()),
+              "provider": Json::string(provider),
+              "model": Json::string(model),
+              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+            }),
+          )
           raise loop_error("模型调用失败")
         }
       }
@@ -315,6 +532,21 @@ pub async fn run_once(
       started_ms,
       "ok",
       "",
+    )
+    log_loop(
+      logger,
+      @log.Info,
+      "model_called",
+      "模型调用完成",
+      Json::object({
+        "agent_id": Json::string(agent.id()),
+        "session_id": Json::string(session.id()),
+        "provider": Json::string(used_provider),
+        "model": Json::string(used_model),
+        "input_tokens": Json::number(result.input_tokens.to_double()),
+        "output_tokens": Json::number(result.output_tokens.to_double()),
+        "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+      }),
     )
     total_input = total_input + result.input_tokens
     total_output = total_output + result.output_tokens
@@ -380,6 +612,22 @@ pub async fn run_once(
         invocation,
         truncated,
       )
+      log_loop(
+        logger,
+        @log.Info,
+        "tool_call",
+        "工具调用",
+        Json::object({
+          "agent_id": Json::string(agent.id()),
+          "session_id": Json::string(session.id()),
+          "tool": Json::string(name),
+          "risk": Json::string(invocation.risk.to_string()),
+          "decision": Json::string(invocation.decision),
+          "ok": Json::boolean(invocation.ok),
+          "truncated": Json::boolean(truncated),
+          "duration_ms": Json::number(invocation.duration_ms.to_double()),
+        }),
+      )
       tool_call_count = tool_call_count + 1
       let tool_message = Message::new(Tool, output.stringify())
       ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })
@@ -442,6 +690,8 @@ pub async fn run_stream(
   on_tool~ : (String) -> Unit = fn(_) {  },
   memory~ : Array[Message] = [],
   audit~ : @audit.AuditLog? = None,
+  logger~ : @log.Logger? = None,
+  strategy~ : (&CompressionStrategy)? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -453,8 +703,23 @@ pub async fn run_stream(
       persona_messages.push(Message::new(System, text))
     }
   }
-  let history = Session::tail(db, session.id(), limit=200) catch {
+  let history_pairs = Session::tail_with_seq(db, session.id(), limit=200) catch {
     _ => raise loop_error("读取历史失败")
+  }
+  ignore(
+    maybe_compact(
+    db,
+    gateway,
+    key_lookup,
+    session,
+    config,
+    history_pairs,
+    logger,
+    strategy,
+  ),
+  )
+  let history = Compression::context_history(db, session.id(), history_pairs) catch {
+    _ => raw_messages(history_pairs)
   }
   let context = assemble(
     ContextInput::new(
@@ -464,6 +729,21 @@ pub async fn run_stream(
       history~,
       budget_tokens=config.budget_tokens,
     ),
+  )
+  log_loop(
+    logger,
+    @log.Info,
+    "context_assembled",
+    "组装上下文",
+    Json::object({
+      "agent_id": Json::string(agent.id()),
+      "session_id": Json::string(session.id()),
+      "history_messages": Json::number(history.length().to_double()),
+      "memory_messages": Json::number(memory.length().to_double()),
+      "context_messages": Json::number(context.messages.length().to_double()),
+      "context_tokens": Json::number(context.tokens.to_double()),
+      "dropped": Json::number(context.dropped.to_double()),
+    }),
   )
   let openai_messages : Array[Json] = []
   for message in context.messages {
@@ -516,6 +796,20 @@ pub async fn run_stream(
             "error",
             @llm-gateway.LlmError::error_code(error),
           )
+          log_loop(
+            logger,
+            @log.Error,
+            "model_call_failed",
+            "模型调用失败",
+            Json::object({
+              "agent_id": Json::string(agent.id()),
+              "session_id": Json::string(session.id()),
+              "provider": Json::string(config.provider_name),
+              "model": Json::string(config.model_name),
+              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+            }),
+          )
           raise loop_error("流式调用失败")
         }
       }
@@ -544,6 +838,20 @@ pub async fn run_stream(
             "error",
             @llm-gateway.LlmError::error_code(error),
           )
+          log_loop(
+            logger,
+            @log.Error,
+            "model_call_failed",
+            "模型调用失败",
+            Json::object({
+              "agent_id": Json::string(agent.id()),
+              "session_id": Json::string(session.id()),
+              "provider": Json::string(provider_name),
+              "model": Json::string(model_name),
+              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+            }),
+          )
           raise loop_error("流式调用失败")
         }
       }
@@ -571,6 +879,21 @@ pub async fn run_stream(
       started_ms,
       "ok",
       "",
+    )
+    log_loop(
+      logger,
+      @log.Info,
+      "model_called",
+      "流式模型调用完成",
+      Json::object({
+        "agent_id": Json::string(agent.id()),
+        "session_id": Json::string(session.id()),
+        "provider": Json::string(used_provider),
+        "model": Json::string(used_model),
+        "input_tokens": Json::number(prompt_tokens.to_double()),
+        "output_tokens": Json::number(output_tokens.to_double()),
+        "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
+      }),
     )
     let assistant = Message::new(Assistant, content).with_tool_calls(calls)
     let seq = Session::append(db, session.id(), assistant) catch { _ => 0 }
@@ -646,6 +969,22 @@ pub async fn run_stream(
         arguments,
         invocation,
         truncated,
+      )
+      log_loop(
+        logger,
+        @log.Info,
+        "tool_call",
+        "工具调用",
+        Json::object({
+          "agent_id": Json::string(agent.id()),
+          "session_id": Json::string(session.id()),
+          "tool": Json::string(name),
+          "risk": Json::string(invocation.risk.to_string()),
+          "decision": Json::string(invocation.decision),
+          "ok": Json::boolean(invocation.ok),
+          "truncated": Json::boolean(truncated),
+          "duration_ms": Json::number(invocation.duration_ms.to_double()),
+        }),
       )
       let tool_message = Message::new(Tool, output.stringify())
       ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })

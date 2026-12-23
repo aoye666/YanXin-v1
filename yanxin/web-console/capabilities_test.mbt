@@ -283,7 +283,9 @@ async test "capabilities：配置了 A2A Agent 就会注册成工具" {
     }
     names_ref.val = out
   })
-  // 内置工具先铺底（6 个），A2A 再叠一个
+  // 工具表已按 X5 扩到「文件 / shell / HTTP / PTY 终端 / 定时」五组，
+  // A2A 再叠一个；这个用例只验证 A2A 与内置工具同表共存，不锁死总数细节，
+  // 但要把每一组的代表工具都断言到，避免新组静默消失。
   let has = fn(name : String) { names_ref.val.contains(name) }
   assert_true(has("a2a.peer.send"))
   assert_true(has("read_file"))
@@ -292,7 +294,11 @@ async test "capabilities：配置了 A2A Agent 就会注册成工具" {
   assert_true(has("search"))
   assert_true(has("shell"))
   assert_true(has("http_get"))
-  assert_eq(names_ref.val.length(), 7)
+  // X5：PTY 终端与定时工具必须真的进了对话工具表
+  assert_true(has("terminal_spawn"))
+  assert_true(has("terminal_kill"))
+  assert_true(has("schedule_add"))
+  assert_eq(names_ref.val.length(), 12)
   @fs.rmdir(app.data_dir, recursive=true) catch {
     _ => ()
   }
@@ -586,6 +592,148 @@ async test "内置工具：shell 默认被审批门拦下，勾选「允许危�
     let after = @fs.readdir(ws) catch { _ => [] }
     assert_true(after.contains("ran.txt"))
   })
+  @fs.rmdir(app.data_dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
+async test "工具：统一入口走 tool-runtime（截断），并注册 terminal / memory / schedule" {
+  let (app, _cookie, _csrf) = cap_app("unified")
+  @storage.migrate(app.db, [
+    @memory.memory_migration(),
+    @scheduler.scheduler_migration(),
+    @scheduler.scheduler_runs_migration(),
+  ]) catch {
+    _ => fail("迁移失败")
+  }
+  ignore(@agent-engine.Agent::create(app.db, app.data_dir, "yanzhi", "研心"))
+  let warnings : Array[String] = []
+  let tools = @web-console.build_builtin_tools(
+    app,
+    warnings,
+    agent_id="yanzhi",
+  ) catch {
+    _ => fail("构建工具失败")
+  }
+  for name in [
+    "read_file", "write_file", "list_dir", "search", "shell", "http_get",
+    "terminal_spawn", "terminal_write", "terminal_read", "terminal_kill",
+    "memory_recall", "memory_write", "schedule_add",
+  ] {
+    assert_true(tools.get(name) is Some(_))
+  }
+  // 统一入口：读 40k 字符的文件，tool-runtime.execute 会折成
+  // {truncated:true,...}；旧的直接 tool.call 不会截断。
+  let builder = StringBuilder()
+  for _i = 0; _i < 40_000; _i = _i + 1 {
+    builder.write_char('a')
+  }
+  let big_path = @web-console.agent_workspace(app.data_dir) + "/big.txt"
+  @fs.write_file(big_path, @utf8.encode(builder.to_string())) catch {
+    _ => fail("写大文件失败")
+  }
+  let reader = match tools.get("read_file") {
+    Some(value) => value
+    None => fail("缺少 read_file")
+  }
+  let result = (reader.handler)(
+    Json::object({ "path": Json::string("big.txt") }),
+  ) catch {
+    _ => fail("调用 read_file 失败")
+  }
+  assert_true(result.stringify().contains("truncated"))
+  @fs.rmdir(app.data_dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
+/// 假 A2A 对端：校验 `x-a2a-token`，通过则回一个文本 part。
+async fn a2a_tool_test_server(
+  server : @socket.TcpServer,
+  expect_token : String,
+  saw_token : Ref[Bool],
+) -> Unit {
+  let (conn, _) = server.accept() catch { _ => return }
+  let sc = @http.ServerConnection::new(conn)
+  let request = sc.read_request() catch {
+    _ => {
+      sc.close()
+      return
+    }
+  }
+  let _ = sc.read_all() catch { _ => @utf8.encode("") }
+  let provided = match
+    request.headers.get(@http.CaseInsensitiveString("x-a2a-token")) {
+    Some(value) => value
+    None => ""
+  }
+  let ok = provided == expect_token
+  saw_token.val = ok
+  let headers : @http.Headers = Map([])
+  headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+  if !ok {
+    sc.send_response(401, "Unauthorized", extra_headers=headers) catch {
+      _ => ()
+    }
+    sc.write(@utf8.encode("{\"error\":\"missing token\"}")) catch { _ => () }
+    sc.end_response() catch { _ => () }
+    sc.close()
+    return
+  }
+  let body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"role\":\"agent\",\"parts\":[{\"kind\":\"text\",\"text\":\"来自远端的问候\"}]}}"
+  sc.send_response(200, "OK", extra_headers=headers) catch { _ => () }
+  sc.write(@utf8.encode(body)) catch { _ => () }
+  sc.end_response() catch { _ => () }
+  sc.close()
+}
+
+///|
+async test "A2A 工具：带 token 调用，结果标来源 / untrusted，改配置不丢 token" {
+  let (app, _cookie, _csrf) = cap_app("a2a-tool")
+  let server = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let port = server.addr.port()
+  let ok_ref : Ref[Bool] = Ref(false)
+  // 先配 token，再用不带 token 的保存覆盖一次：token 必须沿用旧值。
+  ignore(
+    @web-console.save_a2a_agent(
+      app.data_dir,
+      "peer",
+      "http://127.0.0.1:\{port}",
+      true,
+      token="shared-secret",
+    ),
+  )
+  ignore(
+    @web-console.save_a2a_agent(
+      app.data_dir,
+      "peer",
+      "http://127.0.0.1:\{port}",
+      true,
+    ),
+  )
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      a2a_tool_test_server(server, "shared-secret", ok_ref)
+    })
+    @async.sleep(50)
+    let bundle = @web-console.build_agent_tools(app, group)
+    let tool = match bundle.tools.get("a2a.peer.send") {
+      Some(value) => value
+      None => fail("没有注册 a2a 工具")
+    }
+    let result = (tool.handler)(
+      Json::object({ "message": Json::string("你好") }),
+    ) catch {
+      _ => fail("A2A 工具调用失败")
+    }
+    let text = result.stringify()
+    assert_true(text.contains("\"untrusted\":true"))
+    assert_true(text.contains("\"source\":\"a2a:peer\""))
+    assert_true(text.contains("来自远端的问候"))
+  })
+  assert_true(ok_ref.val)
   @fs.rmdir(app.data_dir, recursive=true) catch {
     _ => ()
   }

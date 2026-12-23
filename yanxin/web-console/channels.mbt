@@ -1,20 +1,17 @@
 ///|
 /// 渠道运行时：把 `channel_accounts` 里启用的账号真的连上去。
 ///
-/// 第一版只接 **QQ 官方机器人 WebSocket**（`qq-official`）；
-/// Milky / OneBot 11 仍留在 `channel-gateway` 里等各自的协议端。
-///
-/// 结构照旧研心那套已在生产验证过的实现：
+/// 三种协议都在这里跑：**QQ 官方**（WebSocket 网关 + REST 被动回复）、
+/// **Milky**（`{endpoint}/event` 事件流 + HTTP API 发送）、**OneBot 11**
+/// （WebSocket 收发）。解析与编码一律走 `channel-gateway` 的统一模型：
 ///
 /// ```text
-/// QQ 网关 wss ──► 本进程（token / gateway / hello / identify / 心跳 / dispatch）
-///                    │
-///                    └─► agent-engine 跑一轮 → REST 被动回复
+/// 协议端 ──► 本进程（收发 / 重连 / 解析） ──► agent-engine 跑一轮 ──► 协议端回复
 /// ```
 ///
-/// 安全边界：**QQ 渠道这一版不给任何工具**（`tools` 传空表）。
-/// 渠道消息来自网络，而内置工具里有 `shell` / `write_file`；
-/// 先只做纯对话，等身份隔离与审批门在渠道侧补上再放开。
+/// 安全边界：**群聊不给任何工具**（群会话里谁都能说话），主人私聊才给内置
+/// 工具表；渠道消息来自网络，而内置工具里有 `shell` / `write_file`。
+/// 主人的危险工具仍受审批门约束（`shell` 会被拦成 needs_approval）。
 
 ///|
 /// QQ 官方机器人凭据：vault 里 `key_ref` 指向一段 JSON。
@@ -227,24 +224,48 @@ async fn qq_heartbeat(link : QqLink) -> Unit {
 }
 
 ///|
-/// 发一条被动回复（`POST /v2/users/{openid}/messages`）。
-async fn qq_send_reply(
+/// QQ 官方被动回复：私聊 `POST /v2/users/{openid}/messages`、
+/// 群 `POST /v2/groups/{group_openid}/messages`（两者都必须带 msg_id）。
+///
+/// 路径与请求体由 `channel-gateway` 的动作编码生成，不在控制台里重复协议细节。
+async fn qq_send_passive(
   app : ConsoleApp,
   credentials : QqCredentials,
   token : String,
-  openid : String,
+  scene : @channel-gateway.MessageScene,
+  target_id : String,
   msg_id : String,
   content : String,
 ) -> Bool noraise {
-  let url = @channel-gateway.qqofficial_api_base(credentials.environment) +
-    "/v2/users/" +
-    openid +
-    "/messages"
+  let action = @channel-gateway.BotAction::SendMessage(
+    @channel-gateway.SendMessageAction::new(
+      scene,
+      target_id,
+      [@channel-gateway.Text(content)],
+      reply_to=msg_id,
+    ),
+  )
+  let encoded = @channel-gateway.encode_action_for(
+    "qq-official",
+    action.to_json(),
+  ) catch {
+    _ => return false
+  }
+  let (path, body) = match encoded {
+    Object(fields) => {
+      let body_text = match fields.get("body") {
+        Some(value) => value.stringify()
+        None => "{}"
+      }
+      (json_text(fields, "path"), body_text)
+    }
+    _ => return false
+  }
+  let url = @channel-gateway.qqofficial_api_base(credentials.environment) + path
   let headers : Map[String, String] = Map([
     ("Authorization", "QQBot " + token),
     ("content-type", "application/json"),
   ])
-  let body = @channel-gateway.qqofficial_reply_body(content, msg_id, 1)
   let outcome = http_call(@http.RequestMethod::Post, url, headers, body, 30_000) catch {
     _ => HttpCall::CallFailed("请求失败")
   }
@@ -430,57 +451,40 @@ async fn qq_read_loop(
 }
 
 ///|
-/// 处理一条 dispatch：只认 C2C 私聊，跑一轮 Agent 再被动回复。
-async fn qq_handle_dispatch(
+/// 渠道消息 → Agent 跑一轮。返回要回给渠道的文本（失败时回兜底文案）。
+///
+/// 工具只在**主人私聊**里给（`allow_tools`）：渠道消息来自网络，`shell` /
+/// `write_file` 落到陌生人手里就是远程命令执行；群聊更是一群人都在说话。
+/// 主人的危险工具仍受审批门约束（`shell` 会被拦成 needs_approval）。
+async fn answer_channel_message(
   app : ConsoleApp,
   account : @channel-gateway.ChannelAccount,
-  credentials : QqCredentials,
-  token : String,
-  text : String,
-) -> Unit {
-  let event = match @channel-gateway.qqofficial_parse_event(text, account.id) {
-    Some(value) => value
-    None => return
-  }
-  if event.scene() is @channel-gateway.MessageScene::Group {
-    append_log(
-      app.data_dir,
-      "info",
-      "channel",
-      "账号 \{account.id}：群消息暂不处理",
-    ) catch {
-      _ => ()
-    }
-    return
-  }
-  let openid = event.sender().user_id
-  let content = event.text()
-  if openid == "" || content == "" {
-    return
-  }
-  let is_owner = qq_is_owner(app, account.id, openid) catch { _ => false }
-  let peer = if is_owner { openid } else { "guest:" + openid }
+  peer : String,
+  content : String,
+  allow_tools : Bool,
+) -> String {
   append_log(
     app.data_dir,
     "info",
     "channel",
-    "账号 \{account.id}：收到 \{openid} 的消息（\{content.length()} 字）",
-  ) catch {
-    _ => ()
-  }
+    "账号 \{account.id}：收到 \{peer} 的消息（\{content.length()} 字）",
+  )
   // 渠道消息走「第一个上游的第一个模型」：`models.default` 别名可能指向
   // 一个上游已下线的模型（实测 ciyuan/ernie-5.1 回 404），渠道里不能靠猜。
   let provider = match load_gateway(app.data_dir) {
     Some(config) => pick_default_model(config)
     None => ("", "")
   }
-  // 工具只在**主人私聊**里给：渠道消息来自网络，`shell` / `write_file` 落到
-  // 陌生人手里就是远程命令执行。陌生人（guest: 会话）一律空工具表。
-  // 主人的危险工具仍受审批门约束（`shell` 会被拦成 needs_approval）。
   let tools : Map[String, @agent-engine.RegisteredTool] = Map([])
-  if is_owner {
+  if allow_tools {
     let warnings : Array[String] = []
-    let builtin = build_builtin_tools(app, warnings) catch { _ => Map([]) }
+    let builtin = build_builtin_tools(
+      app,
+      warnings,
+      agent_id=account.agent,
+    ) catch {
+      _ => Map([])
+    }
     for name, tool in builtin {
       tools[name] = tool
     }
@@ -503,28 +507,129 @@ async fn qq_handle_dispatch(
         "error",
         "channel",
         "账号 \{account.id}：Agent 失败，回兜底文案",
-      ) catch {
-        _ => ()
-      }
-      ignore(
-        qq_send_reply(
-          app,
-          credentials,
-          token,
-          openid,
-          event.id(),
-          "这会儿有点卡住了，稍等再发一次好吗？",
-        ),
       )
-      return
+      return "这会儿有点卡住了，稍等再发一次好吗？"
     }
   }
-  let reply = if outcome.content == "" {
+  if outcome.content == "" {
     "（没生成出回复）"
   } else {
     outcome.content
   }
-  ignore(qq_send_reply(app, credentials, token, openid, event.id(), reply))
+}
+
+///|
+/// 群消息的说话人前缀：群会话是多人共用的历史，把发言人和内容绑在一起，
+/// Agent 才知道「谁说了什么」。
+fn group_speaker_text(
+  nickname : String,
+  user_id : String,
+  content : String,
+) -> String {
+  let who = if nickname == "" { user_id } else { nickname + "（" + user_id + "）" }
+  "[群成员 " + who + "] " + content
+}
+
+///|
+/// 事件里有没有 @（Milky / OneBot 的群消息只有 @ 才触发回复）。
+fn event_mentions(event : @channel-gateway.MessageEvent) -> Bool {
+  for segment in event.segments() {
+    match segment {
+      @channel-gateway.At(_) => return true
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// 记录群成员档案（渠道 + 群 + 平台用户 id；不跨群合并）。
+fn record_group_member(
+  app : ConsoleApp,
+  channel : String,
+  group_id : String,
+  user_id : String,
+  nickname : String,
+) -> Unit {
+  @channel-gateway.IdentityRegistry::new(app.db).upsert_group_member(
+    channel,
+    group_id,
+    user_id,
+    nickname~,
+  ) catch {
+    _ => ()
+  }
+}
+
+///|
+/// 处理一条 QQ 官方 dispatch：私聊按主人 / 陌生人分流，群聊按被动回复处理 @。
+///
+/// 群会话用独立 key（`group:<group_openid>`），群里永远不放开主人工具权限；
+/// 回复必须带 `msg_id`（被动回复），不走主动消息。
+async fn qq_handle_dispatch(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+  credentials : QqCredentials,
+  token : String,
+  text : String,
+) -> Unit {
+  let event = match @channel-gateway.qqofficial_parse_event(text, account.id) {
+    Some(value) => value
+    None => return
+  }
+  let content = event.text()
+  let sender_id = event.sender().user_id
+  if sender_id == "" || content == "" {
+    return
+  }
+  let scene = event.scene()
+  let is_group = scene is @channel-gateway.MessageScene::Group
+  let group_id = match event.group_id {
+    Some(value) => value
+    None => ""
+  }
+  if is_group && group_id == "" {
+    return
+  }
+  let is_owner = if is_group {
+    false
+  } else {
+    qq_is_owner(app, account.id, sender_id) catch { _ => false }
+  }
+  let peer = if is_group {
+    "group:" + group_id
+  } else if is_owner {
+    sender_id
+  } else {
+    "guest:" + sender_id
+  }
+  if is_group {
+    record_group_member(
+      app,
+      "qq-official",
+      group_id,
+      sender_id,
+      event.sender().nickname,
+    )
+  }
+  let prompt = if is_group {
+    group_speaker_text(event.sender().nickname, sender_id, content)
+  } else {
+    content
+  }
+  let reply = answer_channel_message(app, account, peer, prompt, is_owner)
+  let target = if is_group { group_id } else { sender_id }
+  ignore(
+    qq_send_passive(
+      app,
+      credentials,
+      token,
+      scene,
+      target,
+      event.id(),
+      reply,
+    ),
+  )
 }
 
 ///|
@@ -538,18 +643,23 @@ pub fn channel_name(protocol : String) -> String {
 }
 
 ///|
-/// 判定这条私聊是不是主人：`identities` 里有 owner 绑定就用它，
+/// 判定某渠道的这条私聊是不是主人：`identities` 里有 owner 绑定就用它，
 /// 没有就把第一个说话的人记成 owner（单人机器人，TOFU）。
 ///
-/// 陌生人仍然会得到回复，但会话用 `guest:<openid>` 前缀隔离——
+/// 陌生人仍然会得到回复，但会话用 `guest:<user_id>` 前缀隔离——
 /// 这是「私聊内容绝不串味」那条纪律的最小实现。
-pub async fn qq_is_owner(
+/// 群消息不查也不写主人表（群里谁都能说话，主人口径只适用于私聊）。
+pub async fn channel_is_owner(
   app : ConsoleApp,
+  channel : String,
   account_id : String,
-  openid : String,
+  user_id : String,
 ) -> Bool {
+  let safe_channel = channel.replace_all(old="'", new="''")
   let rows = app.db.query_rows(
-    "SELECT platform_user_id, owner FROM identities WHERE channel = 'qq-official' ORDER BY owner DESC, id ASC LIMIT 10",
+    "SELECT platform_user_id, owner FROM identities WHERE channel = '" +
+    safe_channel +
+    "' ORDER BY owner DESC, id ASC LIMIT 10",
   ) catch {
     _ => []
   }
@@ -560,16 +670,20 @@ pub async fn qq_is_owner(
     }
   }
   if recorded_owner != "" {
-    return recorded_owner == openid
+    return recorded_owner == user_id
   }
   // 注意 `identities` 的真实列：id / channel / platform_user_id / owner / created_at。
   // 没有 updated_at，`id` 也没有默认值——漏了 id 时这条 INSERT 会静默失败，
   // 表现就是「每次都 TOFU、每次都说首次私聊」（实测踩过）。
-  let safe = openid.replace_all(old="'", new="''")
+  let safe = user_id.replace_all(old="'", new="''")
   app.db.exec(
-    "INSERT OR REPLACE INTO identities (id, channel, platform_user_id, owner, created_at) VALUES ('qq-official:" +
+    "INSERT OR REPLACE INTO identities (id, channel, platform_user_id, owner, created_at) VALUES ('" +
+    safe_channel +
+    ":" +
     safe +
-    "', 'qq-official', '" +
+    "', '" +
+    safe_channel +
+    "', '" +
     safe +
     "', 1, " +
     @env.now().to_string() +
@@ -581,57 +695,422 @@ pub async fn qq_is_owner(
     app.data_dir,
     "warn",
     "channel",
-    "账号 \{account_id}：首次私聊把 \{openid} 记为主人（TOFU）",
-  ) catch {
-    _ => ()
-  }
+    "账号 \{account_id}：渠道 \{channel} 首次私聊把 \{user_id} 记为主人（TOFU）",
+  )
   true
+}
+
+///|
+/// QQ 官方渠道的主人判定（保持旧签名，内部走通用实现）。
+pub async fn qq_is_owner(
+  app : ConsoleApp,
+  account_id : String,
+  openid : String,
+) -> Bool {
+  channel_is_owner(app, "qq-official", account_id, openid)
+}
+
+///|
+/// Milky 的 access_token：`key_ref` 既可以是纯 token，也可以是一段
+/// `{"access_token": "..."}` JSON（和 QQ 官方凭据的打包方式一致）。
+async fn milky_access_token(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+) -> String {
+  guard account.key_ref != "" else { return "" }
+  let raw = lookup_api_key(app.data_dir, account.key_ref) catch { _ => "" }
+  if raw == "" {
+    return ""
+  }
+  let parsed = @json.parse(raw) catch { _ => return raw }
+  match parsed {
+    Object(fields) =>
+      match fields.get("access_token") {
+        Some(String(value)) if value != "" => value
+        _ =>
+          match fields.get("token") {
+            Some(String(value)) => value
+            _ => raw
+          }
+      }
+    _ => raw
+  }
+}
+
+///|
+/// Milky 的 endpoint 通常是 `ws://host:port`：事件走 `{endpoint}/event`，
+/// HTTP API 走 `http://host:port/api/<action>`。这里把 ws 前缀换回 http。
+fn milky_http_base(endpoint : String) -> String {
+  if endpoint.has_prefix("ws://") {
+    "http://" + endpoint[5:].to_owned()
+  } else if endpoint.has_prefix("wss://") {
+    "https://" + endpoint[6:].to_owned()
+  } else {
+    endpoint
+  }
+}
+
+///|
+/// 处理一条 Milky 事件：群消息只在 @ 时响应，私聊按主人 / 陌生人分流。
+async fn milky_handle_event(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+  client : @milky-sdk.MilkyClient,
+  payload : Json,
+) -> Unit {
+  let text = payload.stringify()
+  let event = match @channel-gateway.milky_parse_event(text, account.id) {
+    Some(value) => value
+    None => {
+      // 非消息事件（好友请求 / 群通知等）按协议正常忽略；
+      // message_receive 解析失败要留下痕迹，不能静默丢。
+      let kind = match payload {
+        Object(fields) => json_text(fields, "event_type")
+        _ => ""
+      }
+      if kind == "message_receive" {
+        append_log(
+          app.data_dir,
+          "warn",
+          "channel",
+          "账号 \{account.id}：无法解析的 Milky 消息事件（\{text.length()} 字节）",
+        )
+      }
+      return
+    }
+  }
+  let content = event.text()
+  let sender_id = event.sender().user_id
+  if sender_id == "" || content == "" {
+    return
+  }
+  let scene = event.scene()
+  let is_group = scene is @channel-gateway.MessageScene::Group
+  let group_id = match event.group_id {
+    Some(value) => value
+    None => ""
+  }
+  if is_group && group_id == "" {
+    return
+  }
+  if is_group && !event_mentions(event) {
+    // 群触发策略归插件；运行时只在被 @ 时响应，避免对每条群消息刷屏。
+    append_log(
+      app.data_dir,
+      "info",
+      "channel",
+      "账号 \{account.id}：群 \{group_id} 消息未 @ 机器人，忽略",
+    )
+    return
+  }
+  let is_owner = if is_group {
+    false
+  } else {
+    channel_is_owner(app, "milky", account.id, sender_id) catch { _ => false }
+  }
+  let peer = if is_group {
+    "group:" + group_id
+  } else if is_owner {
+    sender_id
+  } else {
+    "guest:" + sender_id
+  }
+  if is_group {
+    record_group_member(
+      app,
+      "milky",
+      group_id,
+      sender_id,
+      event.sender().nickname,
+    )
+  }
+  let prompt = if is_group {
+    group_speaker_text(event.sender().nickname, sender_id, content)
+  } else {
+    content
+  }
+  let reply = answer_channel_message(app, account, peer, prompt, is_owner)
+  match scene {
+    @channel-gateway.MessageScene::Private => {
+      let sent = try {
+        Some(
+          client.send_private_message(
+            sender_id,
+            [@milky-sdk.OutgoingSegment::Text(reply)],
+          ),
+        )
+      } catch {
+        _ => None
+      }
+      if sent is None {
+        append_log(
+          app.data_dir,
+          "warn",
+          "channel",
+          "账号 \{account.id}：Milky 私聊回复失败（\{sender_id}）",
+        )
+      }
+    }
+    @channel-gateway.MessageScene::Group => {
+      let sent = try {
+        Some(
+          client.send_group_message(
+            group_id,
+            [@milky-sdk.OutgoingSegment::Text(reply)],
+          ),
+        )
+      } catch {
+        _ => None
+      }
+      if sent is None {
+        append_log(
+          app.data_dir,
+          "warn",
+          "channel",
+          "账号 \{account.id}：Milky 群回复失败（群 \{group_id}）",
+        )
+      }
+    }
+  }
+}
+
+///|
+/// 跑一个 Milky 账号：事件流 → 统一模型 → Agent → HTTP API 回复。
+///
+/// 断线按退避重连（1s → 2s … 上限 60s）。
+pub async fn run_milky_account(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+) -> Unit {
+  let token = milky_access_token(app, account)
+  let client = @milky-sdk.MilkyClient::new(
+    milky_http_base(account.endpoint),
+    access_token=token,
+  )
+  let mut backoff = 1000
+  for ;; {
+    append_log(
+      app.data_dir,
+      "info",
+      "channel",
+      "账号 \{account.id}：连接 Milky 事件流（agent \{account.agent}）",
+    )
+    client.events_ws(async fn(payload) {
+      milky_handle_event(app, account, client, payload)
+    }) catch {
+      _ => ()
+    }
+    append_log(
+      app.data_dir,
+      "warn",
+      "channel",
+      "账号 \{account.id}：Milky 事件流断开，\{backoff}ms 后重连",
+    )
+    @async.sleep(backoff)
+    backoff = if backoff * 2 > 60_000 { 60_000 } else { backoff * 2 }
+  }
+}
+
+///|
+/// 处理一条 OneBot 11 事件：群消息只在 @ 时响应，私聊按主人 / 陌生人分流；
+/// 回复用同一个 WebSocket 连接发动作帧（`{action, params}`）。
+async fn onebot11_handle_event(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+  ws : @websocket.Conn,
+  event : @channel-gateway.MessageEvent,
+) -> Unit {
+  let content = event.text()
+  let sender_id = event.sender().user_id
+  if sender_id == "" || content == "" {
+    return
+  }
+  let scene = event.scene()
+  let is_group = scene is @channel-gateway.MessageScene::Group
+  let group_id = match event.group_id {
+    Some(value) => value
+    None => ""
+  }
+  if is_group && group_id == "" {
+    return
+  }
+  if is_group && !event_mentions(event) {
+    append_log(
+      app.data_dir,
+      "info",
+      "channel",
+      "账号 \{account.id}：群 \{group_id} 消息未 @ 机器人，忽略",
+    )
+    return
+  }
+  let is_owner = if is_group {
+    false
+  } else {
+    channel_is_owner(app, "onebot11", account.id, sender_id) catch {
+      _ => false
+    }
+  }
+  let peer = if is_group {
+    "group:" + group_id
+  } else if is_owner {
+    sender_id
+  } else {
+    "guest:" + sender_id
+  }
+  if is_group {
+    record_group_member(
+      app,
+      "onebot11",
+      group_id,
+      sender_id,
+      event.sender().nickname,
+    )
+  }
+  let prompt = if is_group {
+    group_speaker_text(event.sender().nickname, sender_id, content)
+  } else {
+    content
+  }
+  let reply = answer_channel_message(app, account, peer, prompt, is_owner)
+  let target = if is_group { group_id } else { sender_id }
+  let action = @channel-gateway.BotAction::SendMessage(
+    @channel-gateway.SendMessageAction::new(
+      scene,
+      target,
+      [@channel-gateway.Quote(event.id()), @channel-gateway.Text(reply)],
+    ),
+  )
+  let frame = @channel-gateway.onebot11_encode_action(action) catch {
+    _ => return
+  }
+  ws.send_text(frame.stringify()) catch {
+    _ =>
+      append_log(
+        app.data_dir,
+        "warn",
+        "channel",
+        "账号 \{account.id}：OneBot 11 回复发送失败",
+      )
+  }
+}
+
+///|
+/// 跑一个 OneBot 11 账号：连 WebSocket → 收事件 → Agent → 回复动作帧。
+///
+/// 断线按退避重连（1s → 2s … 上限 60s）。
+pub async fn run_onebot11_account(
+  app : ConsoleApp,
+  account : @channel-gateway.ChannelAccount,
+) -> Unit {
+  let mut backoff = 1000
+  for ;; {
+    let ws = @websocket.connect(account.endpoint) catch {
+      _ => {
+        append_log(
+          app.data_dir,
+          "warn",
+          "channel",
+          "账号 \{account.id}：OneBot 11 连接失败，\{backoff}ms 后重试",
+        )
+        @async.sleep(backoff)
+        backoff = if backoff * 2 > 60_000 { 60_000 } else { backoff * 2 }
+        continue
+      }
+    }
+    append_log(
+      app.data_dir,
+      "info",
+      "channel",
+      "账号 \{account.id}：已连上 OneBot 11（agent \{account.agent}）",
+    )
+    backoff = 1000
+    for ;; {
+      let message = ws.recv() catch { _ => break }
+      let text = message.read_all().text() catch { _ => continue }
+      if text == "" {
+        continue
+      }
+      let event = @channel-gateway.onebot11_parse_event(text, account.id)
+      match event {
+        Some(value) => onebot11_handle_event(app, account, ws, value)
+        None => {
+          // 动作回执（status / retcode / echo）没有 post_type，按正常忽略；
+          // 带 post_type 却解析不了才是真解析失败，记一条日志。
+          let parsed = @json.parse(text) catch { _ => Json::null() }
+          let is_event = match parsed {
+            Object(fields) =>
+              match fields.get("post_type") {
+                Some(_) => true
+                None => false
+              }
+            _ => false
+          }
+          if is_event {
+            append_log(
+              app.data_dir,
+              "warn",
+              "channel",
+              "账号 \{account.id}：无法解析的 OneBot 11 事件（\{text.length()} 字节）",
+            )
+          }
+        }
+      }
+    }
+    ws.close()
+    append_log(
+      app.data_dir,
+      "warn",
+      "channel",
+      "账号 \{account.id}：OneBot 11 连接断开，\{backoff}ms 后重连",
+    )
+    @async.sleep(backoff)
+    backoff = if backoff * 2 > 60_000 { 60_000 } else { backoff * 2 }
+  }
 }
 
 ///|
 /// 启动所有启用的渠道账号（每个账号一个常驻协程）。
 ///
-/// 这个函数**不返回**：它把账号连接挂在同一个 task group 里，然后自己长睡，
-/// 直到进程退出。控制台启动时把它和 HTTP accept 循环并列跑。
+/// 按 `protocol` 分派到 QQ 官方 / Milky / OneBot 11 运行时；未知协议记一条
+/// 日志（不静默丢账号）。这个函数**不返回**：它把账号连接挂在同一个
+/// task group 里，然后自己长睡，直到进程退出。控制台启动时把它和 HTTP
+/// accept 循环并列跑。
 pub async fn run_channels(app : ConsoleApp) -> Unit {
   let registry = @channel-gateway.AccountRegistry::new(app.db)
   let accounts = registry.list() catch { _ => [] }
-  let qq_accounts : Array[@channel-gateway.ChannelAccount] = []
+  let runnable : Array[@channel-gateway.ChannelAccount] = []
   for account in accounts {
     if !account.enabled {
       continue
     }
-    if account.protocol == "qq-official" {
-      qq_accounts.push(account)
-    } else {
-      append_log(
-        app.data_dir,
-        "info",
-        "channel",
-        "跳过账号 \{account.id}：协议 \{account.protocol} 还没接运行时",
-      ) catch {
-        _ => ()
-      }
+    match account.protocol {
+      "qq-official" | "milky" | "onebot11" => runnable.push(account)
+      _ =>
+        append_log(
+          app.data_dir,
+          "info",
+          "channel",
+          "跳过账号 \{account.id}：协议 \{account.protocol} 还没接运行时",
+        )
     }
   }
-  if qq_accounts.length() == 0 {
-    append_log(app.data_dir, "info", "channel", "没有启用的渠道账号") catch {
-      _ => ()
-    }
+  if runnable.length() == 0 {
+    append_log(app.data_dir, "info", "channel", "没有启用的渠道账号")
     return
   }
   @async.with_task_group(group => {
-    for account in qq_accounts {
+    for account in runnable {
       append_log(
         app.data_dir,
         "info",
         "channel",
-        "启动渠道账号 \{account.id}（qq-official → agent \{account.agent}）",
-      ) catch {
-        _ => ()
-      }
+        "启动渠道账号 \{account.id}（\{account.protocol} → agent \{account.agent}）",
+      )
       group.spawn_bg(no_wait=true, () => {
-        run_qq_official_account(app, account) catch {
+        match account.protocol {
+          "qq-official" => run_qq_official_account(app, account)
+          "milky" => run_milky_account(app, account)
+          "onebot11" => run_onebot11_account(app, account)
           _ => ()
         }
       })

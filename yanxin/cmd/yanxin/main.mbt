@@ -52,6 +52,7 @@ async fn command_init(args : Array[String]) -> Unit {
   @platform.ensure_layout(dirs) catch {
     error => {
       println("初始化失败：\{error}")
+      append_cli_audit(dirs.root, "init", args, false, detail="初始化数据目录失败：\{error}")
       @env.exit(1)
     }
   }
@@ -66,6 +67,7 @@ async fn command_init(args : Array[String]) -> Unit {
     ) catch {
       error => {
         println("写入默认配置失败：\{error}")
+        append_cli_audit(dirs.root, "init", args, false, detail="写入默认配置失败：\{error}")
         @env.exit(1)
       }
     }
@@ -77,6 +79,7 @@ async fn command_init(args : Array[String]) -> Unit {
           println("打开数据库失败：" + message)
         _ => println("打开数据库失败")
       }
+      append_cli_audit(dirs.root, "init", args, false, detail="打开数据库失败")
       @env.exit(1)
     }
   }
@@ -88,11 +91,13 @@ async fn command_init(args : Array[String]) -> Unit {
         _ => println("数据库迁移失败")
       }
       db.close()
+      append_cli_audit(dirs.root, "init", args, false, detail="数据库迁移失败")
       @env.exit(1)
     }
   }
   db.close()
   println("初始化完成：\{dirs.root}")
+  append_cli_audit(dirs.root, "init", args, true, detail=dirs.root)
 }
 
 ///|
@@ -105,6 +110,9 @@ async fn command_doctor(args : Array[String]) -> Unit {
   if @fs.exists(dirs.db_file) {
     let db = @storage.Db::open(dirs.db_file) catch {
       _ => {
+        append_cli_audit(
+          dirs.root, "doctor", args, false, detail="数据库无法打开",
+        )
         println(
           Json::object({
             "ok": Json::boolean(false),
@@ -163,9 +171,15 @@ async fn command_doctor(args : Array[String]) -> Unit {
     Some((free, _)) => free >= min_disk_free_bytes
     None => true
   }
+  // IPC socket：列出 run/ 下的 *.sock 并实际连一下；空列表视为正常。
+  let ipc_json = ipc_socket_report(dirs.run_dir)
+  // 子进程：配置里的 services 逐项检查 cmd 可执行；/proc 可读时再报是否在跑。
+  let services = load_services(dirs.config_file)
+  let services_json = services_report(services)
+  let doctor_ok = missing_json.length() == 0 && disk_ok
   println(
     Json::object({
-      "ok": Json::boolean(missing_json.length() == 0 && disk_ok),
+      "ok": Json::boolean(doctor_ok),
       "data_dir": Json::string(dirs.root),
       "config": Json::boolean(@fs.exists(dirs.config_file)),
       "db": Json::boolean(db_ok),
@@ -176,8 +190,17 @@ async fn command_doctor(args : Array[String]) -> Unit {
       "disk_total_bytes": disk_total_json,
       "disk_min_free_bytes": Json::number(min_disk_free_bytes.to_double()),
       "disk_ok": Json::boolean(disk_ok),
+      "ipc": ipc_json,
+      "services": services_json,
       "missing": Json::array(missing_json),
     }).stringify(),
+  )
+  append_cli_audit(
+    dirs.root,
+    "doctor",
+    args,
+    doctor_ok,
+    detail="missing=" + missing_json.length().to_string(),
   )
   if missing_json.length() > 0 || !disk_ok {
     @env.exit(1)
@@ -230,10 +253,16 @@ async fn command_backup(args : Array[String]) -> Unit {
   let info = @storage.backup_data_dir(dirs.root, out) catch {
     error => {
       println("备份失败：\{error}")
+      append_cli_audit(
+        dirs.root, "backup", args, false, detail="备份失败：\{error}",
+      )
       @env.exit(1)
     }
   }
   println("备份完成：\{info.backup_dir}")
+  append_cli_audit(
+    dirs.root, "backup", args, true, detail=info.backup_dir,
+  )
 }
 
 ///|
@@ -243,16 +272,21 @@ async fn command_restore(args : Array[String]) -> Unit {
     Some(path) => path
     None => {
       println("restore 需要 --from <备份目录>")
+      append_cli_audit(target, "restore", args, false, detail="缺少 --from")
       @env.exit(2)
     }
   }
   @storage.restore_data_dir(from, target) catch {
     error => {
       println("恢复失败：\{error}")
+      append_cli_audit(
+        target, "restore", args, false, detail="恢复失败：\{error}",
+      )
       @env.exit(1)
     }
   }
   println("恢复完成：\{target}")
+  append_cli_audit(target, "restore", args, true, detail=target)
 }
 
 ///|
