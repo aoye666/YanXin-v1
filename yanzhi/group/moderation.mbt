@@ -3,13 +3,15 @@
 ///
 /// - `whitelist`：非空时只在名单里的群 / 用户生效；
 /// - `blocklist`：命中的群 / 用户一律不回复；
+/// - `dnd`：是否启用免打扰（默认关闭）；
 /// - `dnd_start_minute` / `dnd_end_minute`：免打扰时段（一天内的分钟数），
-///   两个都 >= 0 才启用；`start > end` 表示跨夜。
+///   `dnd=true` 且两个都 >= 0 才生效；`start > end` 表示跨夜。
 pub struct ModerationConfig {
   cooldown_ms : Double
   hourly_limit : Int32
   whitelist : Array[String]
   blocklist : Array[String]
+  dnd : Bool
   dnd_start_minute : Int32
   dnd_end_minute : Int32
 }
@@ -20,6 +22,7 @@ pub fn ModerationConfig::new(
   hourly_limit~ : Int32 = 30,
   whitelist~ : Array[String] = [],
   blocklist~ : Array[String] = [],
+  dnd~ : Bool = false,
   dnd_start_minute~ : Int32 = -1,
   dnd_end_minute~ : Int32 = -1,
 ) -> ModerationConfig {
@@ -28,6 +31,7 @@ pub fn ModerationConfig::new(
     hourly_limit,
     whitelist,
     blocklist,
+    dnd,
     dnd_start_minute,
     dnd_end_minute,
   }
@@ -41,9 +45,9 @@ fn minute_of_day(now_ms : Double) -> Int32 {
 }
 
 ///|
-/// 当前是否在免打扰时段内（未配置免打扰时永远 false，跨夜窗口支持）。
+/// 当前是否在免打扰时段内（未启用或未配置免打扰时永远 false，跨夜窗口支持）。
 pub fn in_dnd(config : ModerationConfig, now_ms : Double) -> Bool {
-  guard config.dnd_start_minute >= 0 && config.dnd_end_minute >= 0 else {
+  guard config.dnd && config.dnd_start_minute >= 0 && config.dnd_end_minute >= 0 else {
     return false
   }
   let minute = minute_of_day(now_ms)

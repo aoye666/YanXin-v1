@@ -8,6 +8,8 @@ import {
 // Values
 pub fn agent_dir(String) -> String
 
+pub async fn boot_completed(String) -> Bool
+
 pub fn boot_content() -> String
 
 pub fn boot_done_path(String) -> String
@@ -21,6 +23,8 @@ pub fn channel_seed_yaml() -> String
 pub fn compare_version(String, String) -> Int32 raise PackageError
 
 pub async fn destroy_boot(String) -> Bool
+
+pub async fn finalize_boot(String) -> Bool
 
 pub async fn install(PackageManifest, String, force? : Bool, dry_run? : Bool) -> InstallReport raise PackageError
 
@@ -53,6 +57,8 @@ pub async fn verify(String) -> Array[CheckResult]
 pub fn verify_ok(Array[CheckResult]) -> Bool
 
 pub fn world_template_json() -> @json.Json
+
+pub async fn write_boot(String) -> Bool
 
 // Errors
 pub(all) suberror PackageError {

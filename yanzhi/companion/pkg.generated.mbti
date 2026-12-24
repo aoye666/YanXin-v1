@@ -10,7 +10,11 @@ pub fn build_diary(String, Array[String]) -> String
 
 pub fn build_manifest() -> @json.Json
 
+pub async fn load_emotion(String) -> Result[Emotion, String]
+
 pub fn merge(Relationship, Relationship) -> Relationship
+
+pub async fn save_emotion(String, Emotion) -> Result[Unit, String]
 
 // Errors
 

@@ -167,13 +167,14 @@ fn decay(now : UInt64, created_at : UInt64) -> Double {
 ///
 /// | 场景 \ 可见性 | private | group | world |
 /// | --- | --- | --- | --- |
-/// | 私聊 / 世界 | ✅ | ❌ | ✅ |
+/// | 私聊 / 世界 / 控制台 | ✅ | ❌ | ✅ |
 /// | 群聊 | ❌ | ✅（本群桶） | ❌ |
 ///
 /// 私聊内容**不能**主动出现在群里；群聊内容也不会跨群（桶已经隔离）。
+/// `Console` 与 `World` 同档：本桶的私聊 / 群聊都可见，但不跨场景。
 fn visible(scene : RecallScene, visibility : Visibility) -> Bool {
   match scene {
-    Direct => visibility is (Private | World)
+    Direct => visibility is (Private | World | Console)
     GroupChat => visibility is Group
   }
 }
@@ -181,9 +182,10 @@ fn visible(scene : RecallScene, visibility : Visibility) -> Bool {
 ///|
 /// 查询改写用的疑问词 / 虚词表（长的在前，避免「我们」被「我」先切掉）。
 let query_stopwords : Array[String] = [
-  "还记得", "还记得吗", "告诉我", "请问", "帮我", "一下", "什么", "怎么",
-  "为什么", "哪个", "哪里", "记得", "知道", "我们", "你们", "他们", "我",
-  "你", "他", "她", "的", "了", "是", "吗", "呢", "啊", "吧", "和", "与",
+  "还记得", "还记得吗", "告诉我", "请问", "帮我", "一下", "什么",
+  "怎么", "为什么", "哪个", "哪里", "记得", "知道", "我们", "你们",
+  "他们", "我", "你", "他", "她", "的", "了", "是", "吗", "呢", "啊",
+  "吧", "和", "与",
 ]
 
 ///|
@@ -206,10 +208,11 @@ pub fn rewrite_query(query : String) -> Array[String] {
   for stopword in query_stopwords {
     normalized = normalized.replace_all(old=stopword, new=" ")
   }
-  for separator in [
-    "，", ",", "。", ".", "？", "?", "！", "!", "、", "：", ":", "；", ";",
-    "\n", "\t", "（", "）", "(", ")", "\"", "'", "“", "”",
-  ] {
+  for
+    separator in [
+      "，", ",", "。", ".", "？", "?", "！", "!", "、", "：", ":", "；", ";",
+      "\n", "\t", "（", "）", "(", ")", "\"", "'", "“", "”",
+    ] {
     normalized = normalized.replace_all(old=separator, new=" ")
   }
   let terms : Array[String] = []
@@ -245,9 +248,7 @@ fn owner_channel_allows(
   guard request.scene is Direct && request.is_owner && visibility is Group else {
     return false
   }
-  guard kind is (Profile | Relationship) else {
-    return false
-  }
+  guard kind is (Profile | Relationship) else { return false }
   for bucket in request.owner_groups {
     if bucket.id() == bucket_id {
       return true
@@ -279,7 +280,10 @@ fn put_candidate(
   source : RecallSource,
 ) -> Unit {
   match table.get(id) {
-    Some((current, _)) => if relevance > current { table[id] = (relevance, source) }
+    Some((current, _)) =>
+      if relevance > current {
+        table[id] = (relevance, source)
+      }
     None => table[id] = (relevance, source)
   }
 }
@@ -298,9 +302,7 @@ fn fts_candidates(
   let fts_sql = "SELECT memory_id FROM memories_fts WHERE memories_fts MATCH '" +
     escaped +
     "'"
-  let rows = db.query_rows(fts_sql) catch {
-    _ => []
-  }
+  let rows = db.query_rows(fts_sql) catch { _ => [] }
   for row in rows {
     put_candidate(table, row.get_int(0), FTS_RELEVANCE, FullText)
   }
@@ -349,9 +351,7 @@ fn vector_candidates(
   if request.query == "" {
     return
   }
-  let stored = load_embeddings(db, request.embedding_model) catch {
-    _ => []
-  }
+  let stored = load_embeddings(db, request.embedding_model) catch { _ => [] }
   if stored.length() == 0 {
     return
   }

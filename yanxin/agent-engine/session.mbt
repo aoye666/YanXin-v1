@@ -152,20 +152,12 @@ fn max_seq(db : @storage.Db, session_id : String) -> Int32 raise SessionError {
 }
 
 ///|
-/// 追加一条消息，返回它分配的 `seq`（从 1 开始，单调不减）。
-///
-/// 并发安全：`SELECT MAX(seq)` + `INSERT` 放在同一事务里，
-/// 且 `messages(session_id, seq)` 上有唯一索引兜底。
-pub fn Session::append(
+/// 在**已开启的事务**里插入一条消息并返回 seq（不自行 begin/commit）。
+fn append_in_tx(
   db : @storage.Db,
   session_id : String,
   message : Message,
 ) -> Int32 raise SessionError {
-  db.begin() catch {
-    @storage.SqliteError::SqliteError(message~) =>
-      raise session_error("开启事务失败：\{message}")
-    _ => raise session_error("开启事务失败")
-  }
   let seq = max_seq(db, session_id) + 1
   let now = @env.now()
   let sql = "INSERT INTO messages" +
@@ -188,18 +180,9 @@ pub fn Session::append(
     now.to_string() +
     ")"
   db.exec(sql) catch {
-    @storage.SqliteError::SqliteError(message~) => {
-      db.rollback() catch {
-        _ => ()
-      }
+    @storage.SqliteError::SqliteError(message~) =>
       raise session_error("写入消息失败：\{message}")
-    }
-    _ => {
-      db.rollback() catch {
-        _ => ()
-      }
-      raise session_error("写入消息失败")
-    }
+    _ => raise session_error("写入消息失败")
   }
   db.exec(
     "UPDATE sessions SET updated_at = " +
@@ -210,12 +193,94 @@ pub fn Session::append(
   ) catch {
     _ => ()
   }
+  seq
+}
+
+///|
+/// 追加一条消息，返回它分配的 `seq`（从 1 开始，单调不减）。
+///
+/// 并发安全：`SELECT MAX(seq)` + `INSERT` 放在同一事务里，
+/// 且 `messages(session_id, seq)` 上有唯一索引兜底。
+pub fn Session::append(
+  db : @storage.Db,
+  session_id : String,
+  message : Message,
+) -> Int32 raise SessionError {
+  db.begin() catch {
+    @storage.SqliteError::SqliteError(message~) =>
+      raise session_error("开启事务失败：\{message}")
+    _ => raise session_error("开启事务失败")
+  }
+  let seq = append_in_tx(db, session_id, message) catch {
+    error => {
+      db.rollback() catch {
+        _ => ()
+      }
+      raise error
+    }
+  }
   db.commit() catch {
     @storage.SqliteError::SqliteError(message~) =>
       raise session_error("提交事务失败：\{message}")
     _ => raise session_error("提交事务失败")
   }
   seq
+}
+
+///|
+/// 原子追加一批消息（同一事务，全部成功或全部回滚），返回各自分配的 `seq`。
+///
+/// E8：一次 Agent 轮次里的 assistant 回复 + 工具结果属于同一轮，
+/// 中途写失败不该留下半截对话历史；调用方应把一轮要落的消息攒齐后一次提交。
+/// 空数组直接返回空，不开事务。
+pub fn Session::append_batch(
+  db : @storage.Db,
+  session_id : String,
+  messages : Array[Message],
+) -> Array[Int32] raise SessionError {
+  if messages.length() == 0 {
+    return []
+  }
+  db.begin() catch {
+    @storage.SqliteError::SqliteError(message~) =>
+      raise session_error("开启事务失败：\{message}")
+    _ => raise session_error("开启事务失败")
+  }
+  let seqs : Array[Int32] = []
+  let failed : Ref[String] = Ref("")
+  for message in messages {
+    let seq : Int32? = Some(append_in_tx(db, session_id, message)) catch {
+      SessionError::SessionError(message~) => {
+        failed.val = message
+        None
+      }
+    }
+    match seq {
+      Some(value) => seqs.push(value)
+      None => break
+    }
+  }
+  if failed.val != "" {
+    db.rollback() catch {
+      _ => ()
+    }
+    raise session_error("批量写入消息失败：\{failed.val}")
+  }
+  db.commit() catch {
+    @storage.SqliteError::SqliteError(message~) => {
+      db.rollback() catch {
+        _ => ()
+      }
+      raise session_error("提交事务失败：\{message}")
+    }
+    _ => {
+      db.rollback() catch {
+        _ => ()
+      }
+      raise session_error("提交事务失败")
+    }
+  }
+  seqs
 }
 
 ///|

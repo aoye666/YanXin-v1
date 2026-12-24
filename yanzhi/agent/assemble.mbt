@@ -91,6 +91,8 @@ pub async fn install(
   } else if boot_present {
     report.skipped.push(boot_path)
   }
+  // Z5：初始化已完成（三份人格 + 完成标记）时，销毁残留的 boot.md。
+  let _ = finalize_boot(root) catch { _ => false }
   write_file_guarded(
     root + "/world.yml",
     world_template_json().stringify(),

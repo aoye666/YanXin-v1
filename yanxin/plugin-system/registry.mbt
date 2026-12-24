@@ -278,11 +278,16 @@ pub fn list_plugins(
 }
 
 ///|
-/// 卸载：从数据库移除并删除磁盘目录。
+/// 卸载：先按 id 停运行中的进程，再从数据库移除并删除磁盘目录。
+///
+/// 顺序不能反：目录删了再停，进程重启时找不到入口，而且正在跑的进程
+/// 会继续持有旧文件；先停（`supervisor.mbt` 的 `stop_plugin_by_id`）
+/// 再删注册表与目录。
 pub async fn uninstall_plugin(
   db : @storage.Db,
   id : String,
 ) -> Unit raise RegistryError {
+  stop_plugin_by_id(id)
   let record = list_plugins(db) catch { _ => [] }
   let mut dir = ""
   for item in record {

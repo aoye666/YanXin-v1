@@ -57,3 +57,25 @@ pub async fn destroy_boot(agent_root : String) -> Bool {
 pub async fn should_write_boot(agent_root : String) -> Bool {
   !exists(boot_path(agent_root)) && !exists(boot_done_path(agent_root))
 }
+
+///|
+/// spec 用词别名：是否需要写 boot.md（等价 `should_write_boot`）。
+pub async fn write_boot(agent_root : String) -> Bool {
+  should_write_boot(agent_root)
+}
+
+///|
+/// spec 用词别名：初始化是否已完成（等价 `is_initialized`）。
+pub async fn boot_completed(agent_root : String) -> Bool {
+  is_initialized(agent_root)
+}
+
+///|
+/// 初始化完成后的收尾：已完成时删除 boot.md（幂等，未完成时不做任何事）。
+pub async fn finalize_boot(agent_root : String) -> Bool {
+  if is_initialized(agent_root) {
+    destroy_boot(agent_root)
+  } else {
+    true
+  }
+}

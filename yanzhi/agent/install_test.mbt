@@ -232,10 +232,39 @@ test "package：未知模式被拒绝" {
     _ => fail("解析清单失败")
   }
   let outcome = try {
-    @agent.validate_manifest(manifest, "0.1.0") catch { e => raise e }
+    @agent.validate_manifest(manifest, "0.1.0") catch {
+      e => raise e
+    }
     "accepted"
   } catch {
     _ => "rejected"
   }
   assert_eq(outcome, "rejected")
+}
+
+///|
+async test "boot：初始化完成后重装自动销毁 boot.md（Z5）" {
+  let dir = temp_dir("bootauto")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  let root = @agent.agent_dir(dir)
+  // 模拟用户完成初始化：三份人格文件 + 完成标记
+  for name in ["AGENTS.md", "SOUL.md", "USER.md"] {
+    @fs.write_file(root + "/" + name, @utf8.encode("done")) catch {
+      _ => ()
+    }
+  }
+  @fs.write_file(root + "/.boot_done", @utf8.encode("initialized\n")) catch {
+    _ => fail("写完成标记失败")
+  }
+  assert_true(@fs.exists(root + "/boot.md") catch { _ => false })
+  // 重装时：初始化已完成，boot.md 应被销毁
+  let second = @agent.install(manifest, dir) catch { _ => fail("重装失败") }
+  assert_false(@fs.exists(root + "/boot.md") catch { _ => true })
+  assert_true(@agent.boot_completed(root) catch { _ => false })
+  assert_false(@agent.write_boot(root) catch { _ => true })
+  assert_true(second.skipped.contains(root + "/boot.md"))
+  // verify 仍通过
+  let results = @agent.verify(dir) catch { _ => fail("verify 失败") }
+  assert_true(@agent.verify_ok(results))
 }

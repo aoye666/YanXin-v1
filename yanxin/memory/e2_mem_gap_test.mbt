@@ -3,11 +3,13 @@
 /// 临时文件统一 /tmp/yanxin-engine2-* 前缀，测试结束删掉。
 
 ///|
-async fn e2_db(name : String) -> (@storage.Db, String) raise {
+async fn e2_db(name : String) -> (@storage.Db, String) {
   let path = "/tmp/yanxin-engine2-mem-\{name}-\{@env.now()}.db"
   let _ = @fs.remove(path) catch { _ => () }
   let db = @storage.Db::open(path) catch { _ => fail("打开数据库失败") }
-  @storage.migrate(db, [@memory.memory_migration()]) catch { _ => fail("迁移失败") }
+  @storage.migrate(db, [@memory.memory_migration()]) catch {
+    _ => fail("迁移失败")
+  }
   (db, path)
 }
 
@@ -17,11 +19,21 @@ async test "M3：本群 → 私聊只放行 owner 相关事实" {
   let agent_bucket = @memory.Bucket::get_or_create(db, "a1", @memory.Agent, "") catch {
     _ => fail("创建私聊桶失败")
   }
-  let group_bucket = @memory.Bucket::get_or_create(db, "a1", @memory.Group, "g1") catch {
+  let group_bucket = @memory.Bucket::get_or_create(
+    db,
+    "a1",
+    @memory.Group,
+    "g1",
+  ) catch {
     _ => fail("创建群桶失败")
   }
   let _ = @memory.write_memory(
-    db, agent_bucket, @memory.Fact, "私聊里的秘密", "private", @memory.Private,
+    db,
+    agent_bucket,
+    @memory.Fact,
+    "私聊里的秘密",
+    "private",
+    @memory.Private,
   ) catch {
     _ => fail("写入私聊失败")
   }
@@ -55,13 +67,22 @@ async test "M3：本群 → 私聊只放行 owner 相关事实" {
   assert_eq(plain.length(), 0)
   // owner 私聊 + 指定本群桶：成员档案（Profile）可跨场景，群事实（Fact）不行。
   let owner_request = @memory.RecallRequest::new(
-    agent_bucket, @memory.Direct, "阿澈",
+    agent_bucket,
+    @memory.Direct,
+    "阿澈",
   ).with_owner_channel(is_owner=true, groups=[group_bucket])
-  let hits = @memory.recall(db, owner_request) catch { _ => fail("召回失败") }
+  let hits = @memory.recall(db, owner_request) catch {
+    _ => fail("召回失败")
+  }
   assert_eq(hits.length(), 1)
   assert_eq(hits[0].item.content(), "阿澈是群主，喜欢猫")
   // Event 类群事实（哪怕内容是 owner 说的）也不跨场景。
-  let event_bucket = @memory.Bucket::get_or_create(db, "a1", @memory.Group, "g2") catch {
+  let event_bucket = @memory.Bucket::get_or_create(
+    db,
+    "a1",
+    @memory.Group,
+    "g2",
+  ) catch {
     _ => fail("创建群桶失败")
   }
   let _ = @memory.write_memory(
@@ -75,7 +96,9 @@ async test "M3：本群 → 私聊只放行 owner 相关事实" {
     _ => fail("写入群事件失败")
   }
   let event_request = @memory.RecallRequest::new(
-    agent_bucket, @memory.Direct, "天气",
+    agent_bucket,
+    @memory.Direct,
+    "天气",
   ).with_owner_channel(is_owner=true, groups=[event_bucket])
   let event_hits = @memory.recall(db, event_request) catch {
     _ => fail("召回失败")
@@ -123,12 +146,22 @@ async test "M4：整句问法也能召回（改写后走 LIKE 降级）" {
     _ => fail("创建桶失败")
   }
   let _ = @memory.write_memory(
-    db, bucket, @memory.Fact, "阿澈喜欢猫", "private", @memory.Private,
+    db,
+    bucket,
+    @memory.Fact,
+    "阿澈喜欢猫",
+    "private",
+    @memory.Private,
   ) catch {
     _ => fail("写入失败")
   }
   let _ = @memory.write_memory(
-    db, bucket, @memory.Fact, "研志跑在研心上", "private", @memory.Private,
+    db,
+    bucket,
+    @memory.Fact,
+    "研志跑在研心上",
+    "private",
+    @memory.Private,
   ) catch {
     _ => fail("写入失败")
   }
@@ -193,7 +226,9 @@ async test "M5：ReMe Markdown 导入（段落类型 + 行内类型前缀）" {
   assert_true(kinds.contains("fact"))
   assert_true(kinds.contains("preference"))
   assert_true(kinds.contains("event"))
-  let imports = @memory.list_imports(db) catch { _ => fail("列出导入失败") }
+  let imports = @memory.list_imports(db) catch {
+    _ => fail("列出导入失败")
+  }
   assert_eq(imports.length(), 1)
   assert_eq(imports[0].2, 4)
   db.close()
@@ -203,22 +238,42 @@ async test "M5：ReMe Markdown 导入（段落类型 + 行内类型前缀）" {
 ///|
 async test "M6：MemoryBackend 召回支持场景（群桶经 trait 能搜到）" {
   let (db, path) = e2_db("m6")
-  let group_bucket = @memory.Bucket::get_or_create(db, "a1", @memory.Group, "g1") catch {
+  let group_bucket = @memory.Bucket::get_or_create(
+    db,
+    "a1",
+    @memory.Group,
+    "g1",
+  ) catch {
     _ => fail("创建群桶失败")
   }
   let _ = @memory.write_memory(
-    db, group_bucket, @memory.Fact, "群里的秘密", "group", @memory.Group,
+    db,
+    group_bucket,
+    @memory.Fact,
+    "群里的秘密",
+    "group",
+    @memory.Group,
   ) catch {
     _ => fail("写入失败")
   }
   let backend = @memory.sqlite_backend(db)
   // 群聊场景：Group 可见记忆能搜到。
-  let group_items = backend.recall_scene(group_bucket, "秘密", 10, @memory.GroupChat) catch {
+  let group_items = backend.recall_scene(
+    group_bucket,
+    "秘密",
+    10,
+    @memory.GroupChat,
+  ) catch {
     _ => fail("trait 群召回失败")
   }
   assert_eq(group_items.length(), 1)
   // 私聊场景：同一桶里的 Group 可见记忆搜不到。
-  let direct_items = backend.recall_scene(group_bucket, "秘密", 10, @memory.Direct) catch {
+  let direct_items = backend.recall_scene(
+    group_bucket,
+    "秘密",
+    10,
+    @memory.Direct,
+  ) catch {
     _ => fail("trait 私聊召回失败")
   }
   assert_eq(direct_items.length(), 0)
@@ -287,7 +342,9 @@ async test "M7：写回失败记日志（只记元数据）且支持重试" {
     _ => fail("创建桶失败")
   }
   // 把 memories 表删掉，制造写回失败。
-  db.exec("DROP TABLE memories") catch { _ => fail("删表失败") }
+  db.exec("DROP TABLE memories") catch {
+    _ => fail("删表失败")
+  }
   let sink = @log.MemorySink::new()
   let logger = @log.Logger::new("memory-test", sink=@log.LogSink::Memory(sink))
   let result = @memory.write_back_turn_logged(
@@ -312,6 +369,56 @@ async test "M7：写回失败记日志（只记元数据）且支持重试" {
   assert_true(joined.contains("bucket_id"))
   // 日志里不落用户消息正文。
   assert_false(joined.contains("我喜欢猫"))
+  db.close()
+  let _ = @fs.remove(path) catch { _ => () }
+}
+
+///|
+/// M8：关掉 FTS 与向量时仍能靠关键词拆分召回；Console 可见性与 World 同档。
+async test "M8：FTS/向量降级关键词召回 + Console 可见性" {
+  let (db, path) = e2_db("m8")
+  let bucket = @memory.Bucket::get_or_create(db, "a1", @memory.Agent, "") catch {
+    _ => fail("创建桶失败")
+  }
+  let _ = @memory.write_memory(
+    db,
+    bucket,
+    @memory.Fact,
+    "阿澈喜欢猫",
+    "private",
+    @memory.Console,
+  ) catch {
+    _ => fail("写入失败")
+  }
+  let _ = @memory.write_memory(
+    db,
+    bucket,
+    @memory.Fact,
+    "研志跑在研心上",
+    "private",
+    @memory.Private,
+  ) catch {
+    _ => fail("写入失败")
+  }
+  // 关掉 FTS 与向量，整句问法也应经 rewrite_query 拆词命中
+  let request = @memory.RecallRequest::new(
+      bucket,
+      @memory.Direct,
+      "阿澈，喜欢什么？",
+    )
+    .with_fts(enabled=false)
+    .with_vector(enabled=false)
+  let hits = @memory.recall(db, request) catch {
+    _ => fail("降级召回失败")
+  }
+  assert_eq(hits.length(), 1)
+  assert_true(hits[0].item.content().contains("阿澈喜欢猫"))
+  // Console 可见性字符串往返（Visibility 未实现 Debug，比较 to_string）
+  assert_eq(@memory.Visibility::to_string(@memory.Console), "console")
+  let parsed = @memory.Visibility::from_string("console") catch {
+    _ => @memory.Private
+  }
+  assert_eq(@memory.Visibility::to_string(parsed), "console")
   db.close()
   let _ = @fs.remove(path) catch { _ => () }
 }

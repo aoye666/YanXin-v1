@@ -132,14 +132,18 @@ pub fn LoopConfig::with_compression(
   {
     ..self,
     compress_threshold_tokens: threshold_tokens,
-    keep_recent_messages: if keep_recent < 0 { 0 } else { keep_recent },
+    keep_recent_messages: if keep_recent < 0 {
+      0
+    } else {
+      keep_recent
+    },
   }
 }
 
 ///|
 /// 关闭自动摘要压缩（阈值置 0）。
 pub fn LoopConfig::without_compression(self : LoopConfig) -> LoopConfig {
-  { ..self, compress_threshold_tokens: 0 }
+  { ..self, compress_threshold_tokens: 0, }
 }
 
 ///|
@@ -268,7 +272,7 @@ async fn maybe_compact(
   config : LoopConfig,
   history : Array[(Int32, Message)],
   logger : @log.Logger?,
-  strategy : (&CompressionStrategy)?,
+  strategy : &CompressionStrategy?,
 ) -> Int32 noraise {
   let threshold = if config.compress_threshold_tokens < 0 {
     config.budget_tokens
@@ -376,7 +380,7 @@ pub async fn run_once(
   memory~ : Array[Message] = [],
   audit~ : @audit.AuditLog? = None,
   logger~ : @log.Logger? = None,
-  strategy~ : (&CompressionStrategy)? = None,
+  strategy~ : &CompressionStrategy? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -393,15 +397,8 @@ pub async fn run_once(
   }
   ignore(
     maybe_compact(
-    db,
-    gateway,
-    key_lookup,
-    session,
-    config,
-    history_pairs,
-    logger,
-    strategy,
-  ),
+      db, gateway, key_lookup, session, config, history_pairs, logger, strategy,
+    ),
   )
   let history = Compression::context_history(db, session.id(), history_pairs) catch {
     _ => raw_messages(history_pairs)
@@ -477,7 +474,9 @@ pub async fn run_once(
               "session_id": Json::string(session.id()),
               "provider": Json::string(config.provider_name),
               "model": Json::string(config.model_name),
-              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "error_code": Json::string(
+                @llm-gateway.LlmError::error_code(error),
+              ),
               "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
             }),
           )
@@ -514,7 +513,9 @@ pub async fn run_once(
               "session_id": Json::string(session.id()),
               "provider": Json::string(provider),
               "model": Json::string(model),
-              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "error_code": Json::string(
+                @llm-gateway.LlmError::error_code(error),
+              ),
               "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
             }),
           )
@@ -553,8 +554,11 @@ pub async fn run_once(
     let assistant = Message::new(Assistant, result.content).with_tool_calls(
       result.tool_calls,
     )
-    ignore(Session::append(db, session.id(), assistant) catch { _ => 0 })
+    // E8：一轮里的 assistant + 工具结果攒齐后一次性落库（单事务），
+    // 中途失败不会留下半截对话历史。
+    let pending : Array[Message] = [assistant]
     if result.tool_calls.length() == 0 {
+      ignore(Session::append_batch(db, session.id(), pending) catch { _ => [] })
       return {
         content: result.content,
         tool_calls: tool_call_count,
@@ -572,11 +576,7 @@ pub async fn run_once(
             Tool,
             "{\"error\":\"工具调用格式错误\"}",
           )
-          ignore(
-            Session::append(db, session.id(), error_message) catch {
-              _ => 0
-            },
-          )
+          pending.push(error_message)
           openai_messages.push(to_openai_message(error_message))
           continue
         }
@@ -604,13 +604,7 @@ pub async fn run_once(
         (invocation.output, false)
       }
       audit_tool_call(
-        audit,
-        agent,
-        session,
-        name,
-        arguments,
-        invocation,
-        truncated,
+        audit, agent, session, name, arguments, invocation, truncated,
       )
       log_loop(
         logger,
@@ -630,7 +624,7 @@ pub async fn run_once(
       )
       tool_call_count = tool_call_count + 1
       let tool_message = Message::new(Tool, output.stringify())
-      ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })
+      pending.push(tool_message)
       let tool_json = Json::object({
         "role": Json::string("tool"),
         "tool_call_id": Json::string(call_id),
@@ -638,6 +632,7 @@ pub async fn run_once(
       })
       openai_messages.push(tool_json)
     }
+    ignore(Session::append_batch(db, session.id(), pending) catch { _ => [] })
     turns = turns + 1
   }
   raise loop_error("超过最大轮数：\{config.max_turns}")
@@ -691,7 +686,7 @@ pub async fn run_stream(
   memory~ : Array[Message] = [],
   audit~ : @audit.AuditLog? = None,
   logger~ : @log.Logger? = None,
-  strategy~ : (&CompressionStrategy)? = None,
+  strategy~ : &CompressionStrategy? = None,
 ) -> Reply raise AgentLoopError {
   let _ = Session::append(db, session.id(), Message::new(User, user_input)) catch {
     _ => raise loop_error("写入用户消息失败")
@@ -708,15 +703,8 @@ pub async fn run_stream(
   }
   ignore(
     maybe_compact(
-    db,
-    gateway,
-    key_lookup,
-    session,
-    config,
-    history_pairs,
-    logger,
-    strategy,
-  ),
+      db, gateway, key_lookup, session, config, history_pairs, logger, strategy,
+    ),
   )
   let history = Compression::context_history(db, session.id(), history_pairs) catch {
     _ => raw_messages(history_pairs)
@@ -806,7 +794,9 @@ pub async fn run_stream(
               "session_id": Json::string(session.id()),
               "provider": Json::string(config.provider_name),
               "model": Json::string(config.model_name),
-              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "error_code": Json::string(
+                @llm-gateway.LlmError::error_code(error),
+              ),
               "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
             }),
           )
@@ -848,7 +838,9 @@ pub async fn run_stream(
               "session_id": Json::string(session.id()),
               "provider": Json::string(provider_name),
               "model": Json::string(model_name),
-              "error_code": Json::string(@llm-gateway.LlmError::error_code(error)),
+              "error_code": Json::string(
+                @llm-gateway.LlmError::error_code(error),
+              ),
               "duration_ms": Json::number(elapsed_ms(started_ms).to_double()),
             }),
           )
@@ -870,15 +862,8 @@ pub async fn run_stream(
     }
     // 流式路径拿不到上游 usage：用估算值记账，至少让用量可观测。
     record_llm_call(
-      db,
-      agent,
-      used_provider,
-      used_model,
-      prompt_tokens,
-      output_tokens,
-      started_ms,
-      "ok",
-      "",
+      db, agent, used_provider, used_model, prompt_tokens, output_tokens, started_ms,
+      "ok", "",
     )
     log_loop(
       logger,
@@ -896,21 +881,28 @@ pub async fn run_stream(
       }),
     )
     let assistant = Message::new(Assistant, content).with_tool_calls(calls)
-    let seq = Session::append(db, session.id(), assistant) catch { _ => 0 }
-    // 思维链落库（旧库无 reasoning 列时静默跳过）。
-    if thinking != "" && seq > 0 {
-      db.exec(
-        "UPDATE messages SET reasoning = '" +
-        escape_sql(thinking) +
-        "' WHERE session_id = '" +
-        escape_sql(session.id()) +
-        "' AND seq = " +
-        seq.to_string(),
-      ) catch {
-        _ => ()
-      }
-    }
+    // E8：一轮消息攒齐后同一事务落库；思维链写在该事务分配的 assistant seq 上。
+    let pending : Array[Message] = [assistant]
     if calls.length() == 0 {
+      let seqs = Session::append_batch(db, session.id(), pending) catch {
+        _ => []
+      }
+      let seq = match seqs.get(0) {
+        Some(value) => value
+        None => 0
+      }
+      if thinking != "" && seq > 0 {
+        db.exec(
+          "UPDATE messages SET reasoning = '" +
+          escape_sql(thinking) +
+          "' WHERE session_id = '" +
+          escape_sql(session.id()) +
+          "' AND seq = " +
+          seq.to_string(),
+        ) catch {
+          _ => ()
+        }
+      }
       return {
         content: final_content,
         tool_calls: tool_call_count,
@@ -928,11 +920,7 @@ pub async fn run_stream(
             Tool,
             "{\"error\":\"工具调用格式错误\"}",
           )
-          ignore(
-            Session::append(db, session.id(), error_message) catch {
-              _ => 0
-            },
-          )
+          pending.push(error_message)
           openai_messages.push(to_openai_message(error_message))
           continue
         }
@@ -962,13 +950,7 @@ pub async fn run_stream(
         (invocation.output, false)
       }
       audit_tool_call(
-        audit,
-        agent,
-        session,
-        name,
-        arguments,
-        invocation,
-        truncated,
+        audit, agent, session, name, arguments, invocation, truncated,
       )
       log_loop(
         logger,
@@ -987,7 +969,7 @@ pub async fn run_stream(
         }),
       )
       let tool_message = Message::new(Tool, output.stringify())
-      ignore(Session::append(db, session.id(), tool_message) catch { _ => 0 })
+      pending.push(tool_message)
       openai_messages.push(
         Json::object({
           "role": Json::string("tool"),
@@ -995,6 +977,25 @@ pub async fn run_stream(
           "content": Json::string(output.stringify()),
         }),
       )
+    }
+    let seqs = Session::append_batch(db, session.id(), pending) catch {
+      _ => []
+    }
+    let seq = match seqs.get(0) {
+      Some(value) => value
+      None => 0
+    }
+    if thinking != "" && seq > 0 {
+      db.exec(
+        "UPDATE messages SET reasoning = '" +
+        escape_sql(thinking) +
+        "' WHERE session_id = '" +
+        escape_sql(session.id()) +
+        "' AND seq = " +
+        seq.to_string(),
+      ) catch {
+        _ => ()
+      }
     }
     turns = turns + 1
   }

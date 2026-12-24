@@ -12,6 +12,8 @@ pub fn build_manifest() -> @json.Json
 
 pub fn in_dnd(ModerationConfig, Double) -> Bool
 
+pub fn plan_management_action(ManagementAction, ManagementContext) -> ManagementIntent
+
 pub fn record_reply(ModerationState, String, String, String, Double) -> Unit
 
 pub fn reset_hourly(ModerationState, String) -> Unit
@@ -21,6 +23,12 @@ pub fn should_reply(TriggerConfig, String, Bool, Int32) -> Bool
 // Errors
 
 // Types and methods
+pub enum Approval {
+  NotRequired
+  Required
+  Denied
+}
+
 pub struct GroupCulture {
   phrases : Map[String, Int32]
 }
@@ -28,6 +36,41 @@ pub fn GroupCulture::count_of(Self, String) -> Int32
 pub fn GroupCulture::learn(Self, String) -> Unit
 pub fn GroupCulture::new() -> Self
 pub fn GroupCulture::top_phrases(Self, limit? : Int32) -> Array[String]
+
+pub struct ManagementAction {
+  kind : ManagementActionKind
+  group_id : String
+  target_user_id : String
+  reason : String
+  duration_seconds : Int32
+}
+pub fn ManagementAction::announce(String, reason? : String) -> Self
+pub fn ManagementAction::kick(String, String, reason? : String) -> Self
+pub fn ManagementAction::mute(String, String, reason? : String, duration_seconds? : Int32) -> Self
+pub fn ManagementAction::new(ManagementActionKind, String, target_user_id? : String, reason? : String, duration_seconds? : Int32) -> Self
+
+#derive(Eq)
+pub enum ManagementActionKind {
+  Mute
+  Kick
+  Announce
+}
+
+pub struct ManagementContext {
+  operator_id : String
+  operator_role : OperatorRole
+  target_user_id : String
+  target_role : OperatorRole
+  require_approval : Bool
+}
+pub fn ManagementContext::new(String, OperatorRole, target_user_id? : String, target_role? : OperatorRole, require_approval? : Bool) -> Self
+
+pub struct ManagementIntent {
+  action : ManagementAction
+  allowed : Bool
+  approval : Approval
+  reason : String
+}
 
 pub struct MemberProfile {
   user_id : String
@@ -44,10 +87,11 @@ pub struct ModerationConfig {
   hourly_limit : Int32
   whitelist : Array[String]
   blocklist : Array[String]
+  dnd : Bool
   dnd_start_minute : Int32
   dnd_end_minute : Int32
 }
-pub fn ModerationConfig::new(cooldown_ms? : Double, hourly_limit? : Int32, whitelist? : Array[String], blocklist? : Array[String], dnd_start_minute? : Int32, dnd_end_minute? : Int32) -> Self
+pub fn ModerationConfig::new(cooldown_ms? : Double, hourly_limit? : Int32, whitelist? : Array[String], blocklist? : Array[String], dnd? : Bool, dnd_start_minute? : Int32, dnd_end_minute? : Int32) -> Self
 
 pub struct ModerationState {
   last_reply_ms : Map[String, Double]
@@ -55,6 +99,16 @@ pub struct ModerationState {
   last_contents : Map[String, String]
 }
 pub fn ModerationState::new() -> Self
+
+#derive(Eq)
+pub enum OperatorRole {
+  Owner
+  Admin
+  Member
+}
+pub fn OperatorRole::admin() -> Self
+pub fn OperatorRole::member() -> Self
+pub fn OperatorRole::owner() -> Self
 
 pub struct TriggerConfig {
   at_always : Bool

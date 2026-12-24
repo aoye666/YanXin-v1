@@ -189,6 +189,7 @@ pub(all) enum Visibility {
   Private
   Group
   World
+  Console
 }
 pub fn Visibility::from_string(String) -> Self raise MemoryError
 pub fn Visibility::to_string(Self) -> String

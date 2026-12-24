@@ -245,6 +245,51 @@ async test "executor：超时返回结构化错误并记审计" {
 }
 
 ///|
+async test "executor：execute_audited 超时返回错误并写审计（ok:false / timeout）" {
+  let dir = "/tmp/yanxin-tools-audited-timeout-\{@env.now()}"
+  @fs.mkdir(dir, recursive=true, allow_exist=true) catch {
+    _ => fail("创建临时目录失败")
+  }
+  let log = @audit.AuditLog::new(dir + "/audit.jsonl")
+  let registry = @tool-runtime.ToolRegistry::new()
+  registry.register(
+    @tool-runtime.Tool::new("slow", "慢工具", @tool-runtime.Read, async fn(
+      _args,
+    ) {
+      @async.sleep(1000)
+      @tool-runtime.ok_result(Json::null())
+    }),
+  ) catch {
+    _ => fail("注册失败")
+  }
+  let outcome = try {
+    let _ = @tool-runtime.execute_audited(
+      registry,
+      "slow",
+      Json::null(),
+      fn(_name, _risk) { true },
+      log,
+      timeout_ms=50,
+    ) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(outcome, "rejected")
+  let text = log.read_all()
+  assert_true(text.contains("\"tool\":\"slow\""))
+  assert_true(text.contains("\"error\":\"timeout\""))
+  assert_true(text.contains("\"ok\":false"))
+  // 哈希链完整
+  assert_eq(log.verify(), None)
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
 async test "executor：execute_audited 一次调用写审计" {
   let dir = "/tmp/yanxin-tools-audited-\{@env.now()}"
   @fs.mkdir(dir, recursive=true, allow_exist=true) catch {

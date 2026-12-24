@@ -73,3 +73,31 @@ pub fn Emotion::from_json(value : Json) -> Emotion {
     intimacy: get("intimacy", 30),
   }
 }
+
+///|
+/// 持久化情绪到文件（实际格式为 JSON，扩展名常用 `emotion.yml`）。
+pub async fn save_emotion(
+  path : String,
+  emotion : Emotion,
+) -> Result[Unit, String] {
+  let bytes = @utf8.encode(emotion.to_json().stringify())
+  @fs.write_file(path, bytes) catch {
+    _ => return Err("写入情绪文件失败：" + path)
+  }
+  Ok(())
+}
+
+///|
+/// 从文件读取情绪；文件缺失 / 非 UTF-8 / 非法 JSON 时返回错误。
+pub async fn load_emotion(path : String) -> Result[Emotion, String] {
+  let data = @fs.read_file(path) catch {
+    _ => return Err("读取情绪文件失败：" + path)
+  }
+  let text = data.text() catch {
+    _ => return Err("情绪文件不是 UTF-8：" + path)
+  }
+  let json = @json.parse(text) catch {
+    _ => return Err("情绪文件不是合法 JSON：" + path)
+  }
+  Ok(Emotion::from_json(json))
+}

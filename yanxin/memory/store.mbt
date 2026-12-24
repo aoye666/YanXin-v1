@@ -38,11 +38,14 @@ pub fn MemoryKind::from_string(value : String) -> MemoryKind raise MemoryError {
 /// - `Private`：只在私聊 / 世界（Agent 级）可见；
 /// - `Group`：只在本群可见；
 /// - `World`：世界事件，私聊可见。
+/// - `Console`：控制台侧写入的记忆（spec §两层记忆模型 1 的来源标签），
+///   与 `World` 一样在私聊和群里都可见。
 #derive(Eq)
 pub(all) enum Visibility {
   Private
   Group
   World
+  Console
 }
 
 ///|
@@ -51,6 +54,7 @@ pub fn Visibility::to_string(self : Visibility) -> String {
     Private => "private"
     Group => "group"
     World => "world"
+    Console => "console"
   }
 }
 
@@ -60,6 +64,7 @@ pub fn Visibility::from_string(value : String) -> Visibility raise MemoryError {
     "private" => Private
     "group" => Group
     "world" => World
+    "console" => Console
     _ => raise memory_error("未知可见性：\{value}")
   }
 }

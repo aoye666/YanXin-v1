@@ -67,6 +67,78 @@ async test "内置文件工具：读写 / 列目录 / 搜索 / 越界拒绝" {
 }
 
 ///|
+async test "内置文件工具：符号链接越界工作区被拒绝，工作区内符号链接可用" {
+  let base = "/tmp/yanxin-tools-symlink-\{@env.now().to_string()}"
+  @fs.mkdir(base + "/ws", recursive=true, allow_exist=true) catch {
+    _ => fail("建工作区失败")
+  }
+  let dir = base + "/ws"
+  // 工作区外的秘密文件 + 工作区内一个符号链接指向它
+  @fs.write_file(base + "/secret.txt", @utf8.encode("outside-secret")) catch {
+    _ => fail("写外部文件失败")
+  }
+  @fs.write_file(dir + "/a.txt", @utf8.encode("hello")) catch {
+    _ => fail("写文件失败")
+  }
+  @fs.symlink(target="../secret.txt", dir + "/leak.txt") catch {
+    _ => fail("建越界符号链接失败")
+  }
+  @fs.symlink(target="a.txt", dir + "/in.txt") catch {
+    _ => fail("建工作区内符号链接失败")
+  }
+  let sandbox = @tool-runtime.Sandbox::new(dir) catch {
+    _ => fail("建沙箱失败")
+  }
+  let registry = @tool-runtime.ToolRegistry::new()
+  @tool-runtime.register_fs_tools(registry, sandbox)
+  let read = match registry.get("read_file") {
+    Some(tool) => tool
+    None => fail("缺少 read_file")
+  }
+  let write = match registry.get("write_file") {
+    Some(tool) => tool
+    None => fail("缺少 write_file")
+  }
+  // 读：通过越界符号链接读外部文件必须被拒绝
+  let read_outcome = try {
+    let _ = read.call(Json::object({ "path": Json::string("leak.txt") })) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(read_outcome, "rejected")
+  // 写：通过越界符号链接写外部文件也必须被拒绝，且外部文件不能被改动
+  let write_outcome = try {
+    let _ = write.call(
+      Json::object({
+        "path": Json::string("leak.txt"),
+        "content": Json::string("pwned"),
+      }),
+    ) catch {
+      e => raise e
+    }
+    "accepted"
+  } catch {
+    _ => "rejected"
+  }
+  assert_eq(write_outcome, "rejected")
+  let secret = @fs.read_file(base + "/secret.txt") catch {
+    _ => fail("读外部文件失败")
+  }
+  assert_eq(secret.text(), "outside-secret")
+  // 工作区内的符号链接：realpath 解析后仍在围栏内，可以正常读
+  let ok = read.call(Json::object({ "path": Json::string("in.txt") })) catch {
+    _ => fail("读取工作区内符号链接失败")
+  }
+  assert_true(ok.stringify().contains("hello"))
+  @fs.rmdir(base, recursive=true) catch {
+    _ => ()
+  }
+}
+
+///|
 async test "内置 shell 工具：执行并捕获 stdout" {
   let dir = temp_workspace("shell")
   let sandbox = @tool-runtime.Sandbox::new(dir) catch {

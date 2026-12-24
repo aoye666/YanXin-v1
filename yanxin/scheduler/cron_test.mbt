@@ -134,3 +134,83 @@ test "cron：matches 命中与不命中" {
   assert_true(cron.matches(hit, 480))
   assert_false(cron.matches(miss, 480))
 }
+
+///|
+/// S5：月末 / 闰年 / 跨年边界。
+/// 时间一律按 UTC ms 输入，local_parts 折算到东八区（480）。
+test "cron：月末边界（1 月 31 日 → 2 月 1 日）" {
+  let cron = @scheduler.Cron::parse("30 9 * * *") catch {
+    _ => fail("解析失败")
+  }
+  let from = epoch_ms(2026, 1, 31, 2, 0) // 本地 2026-01-31 10:00（已过 09:30）
+  match cron.next_after(from, 480) {
+    Some(value) => {
+      let (_y, month, day, hour, minute, _w) = @scheduler.local_parts(
+        value, 480,
+      )
+      assert_eq(month, 2L)
+      assert_eq(day, 1L)
+      assert_eq(hour, 9L)
+      assert_eq(minute, 30L)
+    }
+    None => fail("月末应找到下一次触发")
+  }
+}
+
+///|
+test "cron：闰年 2 月 29 日" {
+  let cron = @scheduler.Cron::parse("0 8 29 2 *") catch {
+    _ => fail("解析失败")
+  }
+  // 从 2024-02-28 本地 09:00 起，下一次应命中 2024-02-29 08:00
+  let from = epoch_ms(2024, 2, 28, 1, 0)
+  match cron.next_after(from, 480) {
+    Some(value) => {
+      let (year, month, day, hour, minute, _w) = @scheduler.local_parts(
+        value, 480,
+      )
+      assert_eq(year, 2024L)
+      assert_eq(month, 2L)
+      assert_eq(day, 29L)
+      assert_eq(hour, 8L)
+      assert_eq(minute, 0L)
+    }
+    None => fail("闰年 2/29 应命中")
+  }
+  // 非闰年 2025 年的 2/29 不存在；spec 规定 next_after 最多往后找 366 天，
+  // 到不了 2028-02-29，因此返回 None（不是死循环、也不是误命中 2/28）。
+  let from_2025 = epoch_ms(2025, 2, 28, 1, 0)
+  assert_eq(cron.next_after(from_2025, 480), None)
+  // 从 2028-02-28 起能命中真正的闰日
+  let from_2028 = epoch_ms(2028, 2, 28, 1, 0)
+  match cron.next_after(from_2028, 480) {
+    Some(value) => {
+      let (year, month, day, _h, _m, _w) = @scheduler.local_parts(value, 480)
+      assert_eq(year, 2028L)
+      assert_eq(month, 2L)
+      assert_eq(day, 29L)
+    }
+    None => fail("2028 闰年 2/29 应命中")
+  }
+}
+
+///|
+test "cron：跨年边界（12 月 31 日 → 1 月 1 日）" {
+  let cron = @scheduler.Cron::parse("5 0 1 1 *") catch {
+    _ => fail("解析失败")
+  }
+  let from = epoch_ms(2026, 12, 31, 10, 0) // 本地 2026-12-31 18:00
+  match cron.next_after(from, 480) {
+    Some(value) => {
+      let (year, month, day, hour, minute, _w) = @scheduler.local_parts(
+        value, 480,
+      )
+      assert_eq(year, 2027L)
+      assert_eq(month, 1L)
+      assert_eq(day, 1L)
+      assert_eq(hour, 0L)
+      assert_eq(minute, 5L)
+    }
+    None => fail("跨年应找到 2027-01-01 00:05")
+  }
+}

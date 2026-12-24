@@ -285,6 +285,7 @@ pub struct Session {
 }
 pub fn Session::agent_id(Self) -> String
 pub fn Session::append(@storage.Db, String, Message) -> Int32 raise SessionError
+pub fn Session::append_batch(@storage.Db, String, Array[Message]) -> Array[Int32] raise SessionError
 pub fn Session::channel(Self) -> String
 pub fn Session::create_new(@storage.Db, String, String, String, String) -> Self raise SessionError
 pub fn Session::find_by_id(@storage.Db, String) -> Self? raise SessionError

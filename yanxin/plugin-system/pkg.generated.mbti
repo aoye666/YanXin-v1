@@ -34,7 +34,13 @@ pub fn current_platform() -> String
 
 pub fn dangerous_of(Manifest) -> Array[String]
 
+pub async fn default_drain(PluginProcess, drain_ms? : Int32) -> Unit
+
 pub async fn dispatch_event(PluginProcess, String, @json.Json) -> Unit raise PluginProcessError
+
+pub async fn drain_and_stop(PluginProcess?, drain_ms? : Int32, drain? : (async (PluginProcess) -> Unit)?) -> Unit noraise
+
+pub fn drain_grace_ms(Int32) -> Int32
 
 pub async fn handle_host_request(Manifest, HostServices, String, @json.Json) -> HostReply
 
@@ -62,7 +68,7 @@ pub fn plugin_system_migration() -> @storage.Migration
 
 pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
 
-pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?, services? : HostServices?) -> PluginProcess raise SupervisorError
+pub async fn reload_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, PluginProcess?, services? : HostServices?, drain_ms? : Int32, drain? : (async (PluginProcess) -> Unit)?) -> PluginProcess raise SupervisorError
 
 pub fn require_capability(Manifest, String) -> Unit raise PermissionError
 
@@ -78,7 +84,9 @@ pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
 
 pub async fn stop_plugin(PluginProcess) -> Unit raise PluginProcessError
 
-pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, services? : HostServices?, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32) -> Unit
+pub async fn stop_plugin_by_id(String) -> Unit noraise
+
+pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, String, @json.Json, services? : HostServices?, max_restarts? : Int32, base_delay_ms? : Int32, max_delay_ms? : Int32, degraded_threshold? : Int32) -> Unit
 
 pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
 
@@ -109,6 +117,16 @@ pub(all) suberror SupervisorError {
 }
 
 // Types and methods
+pub struct ConsecutiveFailures {
+  count : Int32
+  threshold : Int32
+}
+pub fn ConsecutiveFailures::count(Self) -> Int32
+pub fn ConsecutiveFailures::new(threshold? : Int32) -> Self
+pub fn ConsecutiveFailures::record_failure(Self) -> (Self, Bool)
+pub fn ConsecutiveFailures::reset(Self) -> Self
+pub fn ConsecutiveFailures::threshold(Self) -> Int32
+
 pub(all) enum HostReply {
   Result(@json.Json)
   Error(String)
@@ -239,6 +257,8 @@ pub fn ScanResult::errors(Self) -> Array[(String, String)]
 pub fn ScanResult::manifests(Self) -> Array[Manifest]
 
 // Type aliases
+pub type DrainHook = async (PluginProcess) -> Unit
+
 pub type HostMemoryBackend = async (String, @json.Json) -> HostReply
 
 // Traits
