@@ -176,6 +176,7 @@ pub struct LoopConfig {
   tool_result_max_tokens : Int32
   compress_threshold_tokens : Int32
   keep_recent_messages : Int32
+  temperature : Double?
 }
 pub fn LoopConfig::compress_threshold_tokens(Self) -> Int32
 pub fn LoopConfig::new(String) -> Self
@@ -184,6 +185,7 @@ pub fn LoopConfig::with_budget(Self, Int32) -> Self
 pub fn LoopConfig::with_compression(Self, threshold_tokens? : Int32, keep_recent? : Int32) -> Self
 pub fn LoopConfig::with_max_turns(Self, Int32) -> Self
 pub fn LoopConfig::with_provider(Self, String, String) -> Self
+pub fn LoopConfig::with_temperature(Self, Double) -> Self
 pub fn LoopConfig::with_tool_result_max_tokens(Self, Int32) -> Self
 pub fn LoopConfig::without_compression(Self) -> Self
 
@@ -290,6 +292,7 @@ pub fn Session::channel(Self) -> String
 pub fn Session::create_new(@storage.Db, String, String, String, String) -> Self raise SessionError
 pub fn Session::find_by_id(@storage.Db, String) -> Self? raise SessionError
 pub fn Session::find_by_peer(@storage.Db, String, String, String, String) -> Self? raise SessionError
+pub fn Session::find_owned(@storage.Db, String, String, String, String, String) -> Self? raise SessionError
 pub fn Session::id(Self) -> String
 pub fn Session::mode(Self) -> String
 pub fn Session::open(@storage.Db, String, String, String, String) -> Self raise SessionError

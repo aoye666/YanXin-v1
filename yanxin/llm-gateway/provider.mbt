@@ -194,6 +194,14 @@ pub fn ChatRequest::with_tools(
 }
 
 ///|
+pub fn ChatRequest::with_temperature(
+  self : ChatRequest,
+  temperature : Double,
+) -> ChatRequest {
+  { ..self, temperature: Some(temperature), }
+}
+
+///|
 pub fn ChatRequest::with_stream(
   self : ChatRequest,
   stream : Bool,

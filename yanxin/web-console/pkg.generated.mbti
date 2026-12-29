@@ -30,6 +30,8 @@ pub async fn append_console_audit(ConsoleApp, @json.Json) -> Unit noraise
 
 pub async fn append_log(String, String, String, String) -> Unit
 
+pub fn available_models(@llm-gateway.GatewayConfig) -> Array[String]
+
 pub async fn browse_files(ConsoleApp, String) -> ActionOutcome
 
 pub async fn build_agent_tools(ConsoleApp, @async.TaskGroup[Unit], agent_id? : String) -> ToolBundle
@@ -45,6 +47,10 @@ pub async fn channel_is_owner(ConsoleApp, String, String, String) -> Bool
 pub fn channel_name(String) -> String
 
 pub fn clear_session_cookie() -> String
+
+pub fn clip_command_text(String, Int32) -> String
+
+pub fn command_permission_denied(CommandContext) -> Bool
 
 pub fn config_api_result(ConfigResult) -> ApiResult
 
@@ -78,9 +84,21 @@ pub async fn delete_provider(String, String) -> ConfigResult
 
 pub async fn discover_models(String, String, String, String, String) -> ConfigResult
 
+pub fn effective_approval_mode(CommandContext) -> @agent-engine.ApprovalMode
+
+pub fn effective_model(CommandContext, @llm-gateway.GatewayConfig) -> (String, String)
+
+pub fn effective_session(CommandContext) -> @agent-engine.Session?
+
+pub fn effective_session_id(CommandContext) -> String
+
+pub fn effective_temperature(CommandContext) -> Double?
+
 pub async fn ensure_a2a_token(String) -> String
 
 pub fn escape_sql(String) -> String
+
+pub async fn execute_slash_command(CommandContext, String) -> String
 
 pub async fn files_action(ConsoleApp, String, String, @json.Json) -> ActionOutcome
 
@@ -107,6 +125,8 @@ pub fn hmac_sha256_ctx(HmacKey, Array[Byte]) -> Array[Byte]
 pub async fn install_official_plugins(String) -> Int32
 
 pub async fn install_plugin(ConsoleApp, String, String) -> ConfigResult
+
+pub fn is_slash_command(String) -> Bool
 
 pub fn is_wizard_completed(@storage.Db) -> Bool
 
@@ -148,13 +168,19 @@ pub async fn open_vault(String) -> @secrets.Vault?
 
 pub fn parse_cookie(String, String) -> String?
 
+pub fn parse_slash_command(String) -> ParsedCommand?
+
 pub fn pbkdf2_sha256(Bytes, Bytes, Int32, Int32) -> Bytes
+
+pub fn pick_default_model(@llm-gateway.GatewayConfig) -> (String, String)
 
 pub async fn providers_action(ConsoleApp, String, @json.Json) -> ActionOutcome
 
 pub fn publish_chat_event(String, String, String, @json.Json) -> Unit
 
 pub fn publish_task_event(ConsoleApp, String, String) -> Unit
+
+pub async fn qq_handle_dispatch(ConsoleApp, @channel-gateway.ChannelAccount, QqCredentials, String, String) -> Unit
 
 pub async fn qq_is_owner(ConsoleApp, String, String) -> Bool
 
@@ -198,7 +224,7 @@ pub async fn save_provider(String, String, String, String, String, api_key? : St
 
 pub fn security_headers() -> Map[String, String]
 
-pub async fn send_message(@storage.Db, String, String, String, String, tools? : Map[String, @agent-engine.RegisteredTool], mode_name? : String, channel? : String, provider? : String, model? : String) -> ChatOutcome raise ChatError
+pub async fn send_message(@storage.Db, String, String, String, String, tools? : Map[String, @agent-engine.RegisteredTool], mode_name? : String, channel? : String, provider? : String, model? : String, session? : String, temperature? : Double?, approval? : @agent-engine.ApprovalMode) -> ChatOutcome raise ChatError
 
 pub async fn serve(ConsoleApp, @socket.Addr) -> Unit
 
@@ -308,6 +334,22 @@ pub struct ChatOutcome {
 }
 pub fn ChatOutcome::to_json(Self) -> @json.Json
 
+pub struct CommandContext {
+  app : ConsoleApp
+  db : @storage.Db
+  account_id : String
+  channel : String
+  peer : String
+  agent_id : String
+  is_owner : Bool
+  allow_tools : Bool
+}
+pub fn CommandContext::clear_pref_fields(Self, Array[String]) -> Unit
+pub fn CommandContext::new(ConsoleApp, String, String, String, String, is_owner? : Bool, allow_tools? : Bool) -> Self
+pub fn CommandContext::pref_key(Self, String) -> String
+pub fn CommandContext::read_pref(Self, String) -> String?
+pub fn CommandContext::write_pref(Self, String, String) -> Unit
+
 pub(all) enum ConfigResult {
   ConfigOk(@json.Json)
   ConfigErr(String)
@@ -344,6 +386,11 @@ pub struct NavItem {
 }
 pub fn NavItem::new(String, String, String) -> Self
 
+pub struct ParsedCommand {
+  name : String
+  args : Array[String]
+}
+
 pub struct ProviderView {
   name : String
   base_url : String
@@ -359,6 +406,7 @@ pub struct QqCredentials {
   app_secret : String
   environment : String
 }
+pub fn QqCredentials::new(String, String, String) -> Self
 
 type QqLink
 

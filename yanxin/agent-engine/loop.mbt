@@ -63,6 +63,8 @@ pub struct LoopConfig {
   compress_threshold_tokens : Int32
   /// 压缩时保留不摘要的最近消息条数。
   keep_recent_messages : Int32
+  /// 采样温度；`None` 表示完全不传 temperature 参数（跟随模型默认）。
+  temperature : Double?
 }
 
 ///|
@@ -76,7 +78,16 @@ pub fn LoopConfig::new(model_alias : String) -> LoopConfig {
     tool_result_max_tokens: 4096,
     compress_threshold_tokens: -1,
     keep_recent_messages: 6,
+    temperature: None,
   }
+}
+
+///|
+pub fn LoopConfig::with_temperature(
+  self : LoopConfig,
+  temperature : Double,
+) -> LoopConfig {
+  { ..self, temperature: Some(temperature), }
 }
 
 ///|
@@ -436,9 +447,13 @@ pub async fn run_once(
   let mut total_input = 0
   let mut total_output = 0
   while turns < config.max_turns {
-    let request = @llm-gateway.ChatRequest::new(config.model_alias).with_messages(
+    let mut request = @llm-gateway.ChatRequest::new(config.model_alias).with_messages(
       openai_messages.copy(),
     )
+    match config.temperature {
+      Some(value) => request = request.with_temperature(value)
+      None => ()
+    }
     let started_ms = @env.now()
     let (result, used_provider, used_model) = if config.provider_name != "" {
       let provider = @llm-gateway.find_provider(gateway, config.provider_name) catch {
@@ -747,6 +762,10 @@ pub async fn run_stream(
     let mut request = @llm-gateway.ChatRequest::new(config.model_alias)
       .with_messages(openai_messages.copy())
       .with_stream(true)
+    match config.temperature {
+      Some(value) => request = request.with_temperature(value)
+      None => ()
+    }
     if tool_specs.length() > 0 {
       request = request.with_tools(tool_specs)
     }

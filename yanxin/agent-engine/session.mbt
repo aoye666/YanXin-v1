@@ -373,6 +373,53 @@ pub fn Session::find_by_id(
 }
 
 ///|
+/// 按会话 id 查，并校验归属 `(agent_id, channel, peer_id, mode)`。
+///
+/// 会话切换 / 历史操作必须走这里：只按 id 查会让任何拿到 id 的人读写别人的会话。
+pub fn Session::find_owned(
+  db : @storage.Db,
+  agent_id : String,
+  channel : String,
+  peer_id : String,
+  mode : String,
+  session_id : String,
+) -> Session? raise SessionError {
+  let sql = "SELECT id, agent_id, channel, peer_id, mode FROM sessions" +
+    " WHERE id = '" +
+    escape_sql(session_id) +
+    "'" +
+    " AND agent_id = '" +
+    escape_sql(agent_id) +
+    "'" +
+    " AND channel = '" +
+    escape_sql(channel) +
+    "'" +
+    " AND peer_id = '" +
+    escape_sql(peer_id) +
+    "'" +
+    " AND mode = '" +
+    escape_sql(mode) +
+    "'" +
+    " LIMIT 1"
+  let row = db.query_row(sql) catch {
+    @storage.SqliteError::SqliteError(message~) =>
+      raise session_error("查询会话失败：\{message}")
+    _ => raise session_error("查询会话失败")
+  }
+  match row {
+    Some(value) =>
+      Some({
+        id: value.get_text(0),
+        agent_id: value.get_text(1),
+        channel: value.get_text(2),
+        peer_id: value.get_text(3),
+        mode: value.get_text(4),
+      })
+    None => None
+  }
+}
+
+///|
 /// 显式新建一个会话（**不按 peer 去重**）：控制台「新对话」用。
 ///
 /// 与 `Session::open` 的区别：open 会把同一 (agent, channel, peer, mode)

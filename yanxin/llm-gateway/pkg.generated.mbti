@@ -188,6 +188,7 @@ pub(all) struct ChatRequest {
 pub fn ChatRequest::new(String) -> Self
 pub fn ChatRequest::with_messages(Self, Array[@json.Json]) -> Self
 pub fn ChatRequest::with_stream(Self, Bool) -> Self
+pub fn ChatRequest::with_temperature(Self, Double) -> Self
 pub fn ChatRequest::with_tools(Self, Array[@json.Json]) -> Self
 
 pub(all) struct ChatResult {

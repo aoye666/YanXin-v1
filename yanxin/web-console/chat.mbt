@@ -101,6 +101,13 @@ pub async fn send_message(
   /// 显式指定上游 + 模型；空串时走 `models.default` 别名。
   provider~ : String = "",
   model~ : String = "",
+  /// 显式指定会话 id（slash 命令 /new、/resume 切换后的会话）；
+  /// 必须同时带 agent_id 校验归属，空串时按四字段打开。
+  session~ : String = "",
+  /// 采样温度；`None` 表示不传 temperature 参数。
+  temperature~ : Double? = None,
+  /// 审批门模式（由 /permissions 设置）；渠道消息不授信放行。
+  approval~ : @agent-engine.ApprovalMode = @agent-engine.Normal,
 ) -> ChatOutcome raise ChatError {
   guard agent_id != "" else { raise chat_error("缺少 agent_id") }
   guard content != "" else { raise chat_error("消息不能为空") }
@@ -121,14 +128,26 @@ pub async fn send_message(
   }
   let mode = @agent-engine.builtin_mode(mode_name) catch { _ => companion }
   let peer = if peer_id == "" { "web" } else { peer_id }
-  let opened = @agent-engine.Session::open(
-    db,
-    agent.id(),
-    channel,
-    peer,
-    mode_name,
-  ) catch {
-    _ => raise chat_error("session_open_failed")
+  let opened = if session != "" {
+    // 必须校验归属：不能只按 id 取会话，否则会话 id 泄露等于越权。
+    let owned = @agent-engine.Session::find_owned(
+      db,
+      agent.id(),
+      channel,
+      peer,
+      mode_name,
+      session,
+    ) catch {
+      _ => raise chat_error("session_open_failed")
+    }
+    match owned {
+      Some(value) => value
+      None => raise chat_error("session_not_owned")
+    }
+  } else {
+    @agent-engine.Session::open(db, agent.id(), channel, peer, mode_name) catch {
+      _ => raise chat_error("session_open_failed")
+    }
   }
   let session = opened
   publish_chat_event(
@@ -140,11 +159,15 @@ pub async fn send_message(
       "content": Json::string(content),
     }),
   )
-  let gate = @agent-engine.ApprovalGate::new(@agent-engine.Normal)
-  let loop_config = if provider != "" && model != "" {
+  let gate = @agent-engine.ApprovalGate::new(approval)
+  let mut loop_config = if provider != "" && model != "" {
     @agent-engine.LoopConfig::new("default").with_provider(provider, model)
   } else {
     @agent-engine.LoopConfig::new("default")
+  }
+  match temperature {
+    Some(value) => loop_config = loop_config.with_temperature(value)
+    None => ()
   }
   // 真实 key 解析：env > vault > 全局 env。之前这里写死空串，
   // 等于控制台对话永远不带 Authorization，配了上游也必然 401。

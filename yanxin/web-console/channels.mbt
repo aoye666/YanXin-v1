@@ -26,6 +26,15 @@ pub struct QqCredentials {
 }
 
 ///|
+pub fn QqCredentials::new(
+  app_id : String,
+  app_secret : String,
+  environment : String,
+) -> QqCredentials {
+  { app_id, app_secret, environment, }
+}
+
+///|
 /// 从 vault 读 QQ 凭据；`environment` 由账号的 `endpoint` 给（production / sandbox）。
 pub async fn read_qq_credentials(
   data_dir : String,
@@ -251,7 +260,17 @@ async fn qq_send_passive(
   ) catch {
     _ => return false
   }
-  let (path, body) = match encoded {
+  // encode_action_for 返回 {"protocol": ..., "request": <协议请求>}，
+  // path / body 在 request 子对象里，不能从顶层取。
+  let request = match encoded {
+    Object(fields) =>
+      match fields.get("request") {
+        Some(value) => value
+        None => return false
+      }
+    _ => return false
+  }
+  let (path, body) = match request {
     Object(fields) => {
       let body_text = match fields.get("body") {
         Some(value) => value.stringify()
@@ -462,6 +481,9 @@ async fn answer_channel_message(
   peer : String,
   content : String,
   allow_tools : Bool,
+  session_id~ : String = "",
+  temperature~ : Double? = None,
+  approval~ : @agent-engine.ApprovalMode = @agent-engine.Normal,
 ) -> String {
   append_log(
     app.data_dir,
@@ -469,20 +491,25 @@ async fn answer_channel_message(
     "channel",
     "账号 \{account.id}：收到 \{peer} 的消息（\{content.length()} 字）",
   )
-  // 渠道消息走「第一个上游的第一个模型」：`models.default` 别名可能指向
-  // 一个上游已下线的模型（实测 ciyuan/ernie-5.1 回 404），渠道里不能靠猜。
+  // 渠道消息优先用 `/model set` 保存的偏好；未设置时走「第一个上游的第一个模型」：
+  // `models.default` 别名可能指向一个上游已下线的模型（实测 ciyuan/ernie-5.1 回 404）。
+  let ctx = CommandContext::new(
+    app,
+    account.id,
+    channel_name(account.protocol),
+    peer,
+    account.agent,
+    is_owner=allow_tools,
+    allow_tools~,
+  )
   let provider = match load_gateway(app.data_dir) {
-    Some(config) => pick_default_model(config)
+    Some(config) => effective_model(ctx, config)
     None => ("", "")
   }
   let tools : Map[String, @agent-engine.RegisteredTool] = Map([])
   if allow_tools {
     let warnings : Array[String] = []
-    let builtin = build_builtin_tools(
-      app,
-      warnings,
-      agent_id=account.agent,
-    ) catch {
+    let builtin = build_builtin_tools(app, warnings, agent_id=account.agent) catch {
       _ => Map([])
     }
     for name, tool in builtin {
@@ -495,11 +522,14 @@ async fn answer_channel_message(
     account.agent,
     peer,
     content,
-    tools=tools,
+    tools~,
     channel=channel_name(account.protocol),
     mode_name="companion",
     provider=provider.0,
     model=provider.1,
+    session=session_id,
+    temperature~,
+    approval~,
   ) catch {
     _ => {
       append_log(
@@ -526,7 +556,11 @@ fn group_speaker_text(
   user_id : String,
   content : String,
 ) -> String {
-  let who = if nickname == "" { user_id } else { nickname + "（" + user_id + "）" }
+  let who = if nickname == "" {
+    user_id
+  } else {
+    nickname + "（" + user_id + "）"
+  }
   "[群成员 " + who + "] " + content
 }
 
@@ -566,7 +600,7 @@ fn record_group_member(
 ///
 /// 群会话用独立 key（`group:<group_openid>`），群里永远不放开主人工具权限；
 /// 回复必须带 `msg_id`（被动回复），不走主动消息。
-async fn qq_handle_dispatch(
+pub async fn qq_handle_dispatch(
   app : ConsoleApp,
   account : @channel-gateway.ChannelAccount,
   credentials : QqCredentials,
@@ -577,6 +611,15 @@ async fn qq_handle_dispatch(
     Some(value) => value
     None => return
   }
+  append_log(
+    app.data_dir,
+    "info",
+    "channel",
+    "账号 \{account.id}：收到 QQ 事件",
+  ) catch {
+    _ => ()
+  }
+  // 必须用原始 content 判断命令：群聊的发言人前缀会破坏开头的 `/`。
   let content = event.text()
   let sender_id = event.sender().user_id
   if sender_id == "" || content == "" {
@@ -594,7 +637,9 @@ async fn qq_handle_dispatch(
   let is_owner = if is_group {
     false
   } else {
-    qq_is_owner(app, account.id, sender_id) catch { _ => false }
+    qq_is_owner(app, account.id, sender_id) catch {
+      _ => false
+    }
   }
   let peer = if is_group {
     "group:" + group_id
@@ -612,15 +657,19 @@ async fn qq_handle_dispatch(
       event.sender().nickname,
     )
   }
-  let prompt = if is_group {
-    group_speaker_text(event.sender().nickname, sender_id, content)
-  } else {
-    content
-  }
-  let reply = answer_channel_message(app, account, peer, prompt, is_owner)
   let target = if is_group { group_id } else { sender_id }
-  ignore(
-    qq_send_passive(
+  let ctx = CommandContext::new(
+    app,
+    account.id,
+    channel_name(account.protocol),
+    peer,
+    account.agent,
+    is_owner~,
+    allow_tools=is_owner,
+  )
+  if is_slash_command(content) {
+    let reply = execute_slash_command(ctx, content)
+    let _sent = qq_send_passive(
       app,
       credentials,
       token,
@@ -628,7 +677,26 @@ async fn qq_handle_dispatch(
       target,
       event.id(),
       reply,
-    ),
+    )
+    return
+  }
+  let prompt = if is_group {
+    group_speaker_text(event.sender().nickname, sender_id, content)
+  } else {
+    content
+  }
+  let reply = answer_channel_message(
+    app,
+    account,
+    peer,
+    prompt,
+    is_owner,
+    session_id=effective_session_id(ctx),
+    temperature=effective_temperature(ctx),
+    approval=effective_approval_mode(ctx),
+  )
+  ignore(
+    qq_send_passive(app, credentials, token, scene, target, event.id(), reply),
   )
 }
 
@@ -806,7 +874,9 @@ async fn milky_handle_event(
   let is_owner = if is_group {
     false
   } else {
-    channel_is_owner(app, "milky", account.id, sender_id) catch { _ => false }
+    channel_is_owner(app, "milky", account.id, sender_id) catch {
+      _ => false
+    }
   }
   let peer = if is_group {
     "group:" + group_id
@@ -832,14 +902,11 @@ async fn milky_handle_event(
   let reply = answer_channel_message(app, account, peer, prompt, is_owner)
   match scene {
     @channel-gateway.MessageScene::Private => {
-      let sent = try {
-        Some(
-          client.send_private_message(
-            sender_id,
-            [@milky-sdk.OutgoingSegment::Text(reply)],
-          ),
-        )
-      } catch {
+      let sent = Some(
+        client.send_private_message(sender_id, [
+          @milky-sdk.OutgoingSegment::Text(reply),
+        ]),
+      ) catch {
         _ => None
       }
       if sent is None {
@@ -852,14 +919,11 @@ async fn milky_handle_event(
       }
     }
     @channel-gateway.MessageScene::Group => {
-      let sent = try {
-        Some(
-          client.send_group_message(
-            group_id,
-            [@milky-sdk.OutgoingSegment::Text(reply)],
-          ),
-        )
-      } catch {
+      let sent = Some(
+        client.send_group_message(group_id, [
+          @milky-sdk.OutgoingSegment::Text(reply),
+        ]),
+      ) catch {
         _ => None
       }
       if sent is None {
@@ -974,11 +1038,10 @@ async fn onebot11_handle_event(
   let reply = answer_channel_message(app, account, peer, prompt, is_owner)
   let target = if is_group { group_id } else { sender_id }
   let action = @channel-gateway.BotAction::SendMessage(
-    @channel-gateway.SendMessageAction::new(
-      scene,
-      target,
-      [@channel-gateway.Quote(event.id()), @channel-gateway.Text(reply)],
-    ),
+    @channel-gateway.SendMessageAction::new(scene, target, [
+      @channel-gateway.Quote(event.id()),
+      @channel-gateway.Text(reply),
+    ]),
   )
   let frame = @channel-gateway.onebot11_encode_action(action) catch {
     _ => return
@@ -1124,7 +1187,7 @@ pub async fn run_channels(app : ConsoleApp) -> Unit {
 
 ///|
 /// 挑一条能用的上游 + 模型：第一个有模型的 provider 的第一项。
-fn pick_default_model(
+pub fn pick_default_model(
   config : @llm-gateway.GatewayConfig,
 ) -> (String, String) {
   for item in config.providers {
