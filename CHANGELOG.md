@@ -1,0 +1,53 @@
+# 更新日志
+
+按日期倒序记录每次推送到远端的变更，同一天多次推送合并为一节，列出提交哈希、关键改动与验证结果。推送前必须同步更新 [README.md](README.md) 与本文。
+
+## 2026-12-29
+
+### `a18b88c` — Slash 命令系统（Runtime 确定性控制接口）
+
+- 渠道对话入口拦截 `/` 命令，共 18 条：`/help`、`/status`、`/new`、`/clear`、`/reset`、`/undo`、`/sessions`、`/resume`、`/model`、`/models`、`/temperature`、`/permissions`、`/usage`、`/tools`、`/skills`、`/tasks`、`/cancel`、`/compact`。
+- 仅主人私聊可用；群聊与非主人私聊统一返回权限提示。命令不写 `messages`、不产生 `llm_usage`，`/compact` 是唯一 LLM 例外（用量记 `task_id='slash:compact'`）。
+- 会话、模型、温度、权限按 `chat.<account_id>.<channel>.<peer_id>.<field>` 持久化；`Session::find_owned` 做归属校验，设置透传至下一轮普通对话；同 `(channel, peer)` 命令串行执行，命令日志脱敏。
+- 修复 QQ 被动回复：`encode_action_for` 返回 `{"protocol":...,"request":...}`，从 `request` 子对象取 `path`/`body`；移除排障用明文日志。
+- 新增 18 条命令测试；逐包串行全量回归 **498/498 通过**，`moon check` 0 errors；试验机真实 QQ 验证 `/help`、`/status`、`/new` 后普通消息落新会话均通过。
+
+### `f86e82b` — 文档与许可证
+
+- 整合 `开发说明/`，补 Apache-2.0 许可证，重写面向外部读者的 README。
+
+### `908aba0` — 工具链适配
+
+- 显式调用 `MemoryBackend::recall_scene` 适配新 moonc，刷新 `moon info` 生成注释。
+
+## 2026-12-24
+
+### `d4fa162` — SPEC wave3 补齐
+
+- E8 循环单事务落库（`Session::append_batch`）、`Visibility::Console` 与 FTS 降级测试、cron 月末/闰年/跨年边界、插件 drain/卸载停进程/连续失败降级、工具超时测试、yanzhi 免打扰/群管意图/情绪持久化/boot 自毁接线。
+
+### `f9e99d5` — SPEC wave2 补齐
+
+- 调度循环真正启动（到点跑 Agent）、工具统一入口走 `execute` 并注册 terminal/memory/schedule、Milky/OneBot/群 @ 运行时、记忆注入对话与召回 + owner 通道/改写/Markdown 导入、摘要压缩与策略 trait、任务取消与日志、cmd 侧 L10 vault-only key/doctor IPC + 服务/CLI 审计、调度测试改为轮询消除并行竞争。
+
+## 2026-12-23
+
+### `22b6f57` — SPEC wave1 补齐
+
+- 真流式/限流/usage 全路径、记忆注入与召回、审计与用量接线、插件 host RPC 与权限、调度器 skipped 与失败隔离、控制台审计与记忆/插件写接口 + PBKDF2 + SSE、yanzhi 四包 manifest + 世界 tick + 工具注册、发行链校验与更新检查。
+
+## 2026-12-22
+
+### `6c01342` — 团队开工前基线
+
+- 收拢 105 项未提交改动，含 QQ 渠道/协议层/A2A/密钥库。
+
+## 2026-12-03
+
+### `8371ccc` — Milky 协议 SDK
+
+- 纯 MoonBit 的 Milky 协议 SDK 与研心桥接。
+
+## 2026-11-30
+
+- `010900e` / `d122610` / `faca693`：建立 monorepo 与根文档（README、CAPABILITY-MAP、13 份 SPEC、HANDOFF、DECISION-PACK），合入 `yanxin/` 与 `yanzhi/`。
