@@ -1,6 +1,6 @@
 # yanzhi-plugins 模块交接（V1）
 
-> spec：`../../SPEC-yanzhi-plugins.md` · 计划：`../../yanxin/tasks/plan-yanzhi-plugins.md` · 账本：`../../yanxin/tasks/todo-yanzhi-plugins.md`
+> spec：`../../../开发说明/SPEC-yanzhi-plugins.md` · 计划：`../../yanxin/tasks/plan-yanzhi-plugins.md` · 账本：`../../yanxin/tasks/todo-yanzhi-plugins.md`
 > 最后更新：2026-11-30
 
 ## 结论

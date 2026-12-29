@@ -1,6 +1,6 @@
 # agent-engine 模块交接（V1）
 
-> spec：`../../SPEC-agent-engine.md` · 计划：`tasks/plan-agent-engine.md` · 账本：`tasks/todo-agent-engine.md`
+> spec：`../../../开发说明/SPEC-agent-engine.md` · 计划：`tasks/plan-agent-engine.md` · 账本：`tasks/todo-agent-engine.md`
 > 最后更新：2026-11-27
 
 ## 结论

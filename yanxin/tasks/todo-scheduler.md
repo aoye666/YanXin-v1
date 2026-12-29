@@ -1,6 +1,6 @@
 # Task List: scheduler — V1
 
-> Plan: `tasks/plan-scheduler.md` · Spec: `../../SPEC-scheduler.md`
+> Plan: `tasks/plan-scheduler.md` · Spec: `../../../开发说明/SPEC-scheduler.md`
 
 ## Phase 1: cron 与窗口
 

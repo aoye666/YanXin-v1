@@ -1,6 +1,6 @@
 # Task List: plugin-system — V1
 
-> Plan: `tasks/plan-plugin-system.md` · Spec: `../../SPEC-plugin-system.md`
+> Plan: `tasks/plan-plugin-system.md` · Spec: `../../../开发说明/SPEC-plugin-system.md`
 
 ## Phase 1: manifest 与注册表
 

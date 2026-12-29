@@ -1,6 +1,6 @@
 # llm-gateway 模块交接（V1）
 
-> spec：`../../SPEC-llm-gateway.md` · 计划：`tasks/plan-llm-gateway.md` · 账本：`tasks/todo-llm-gateway.md`
+> spec：`../../../开发说明/SPEC-llm-gateway.md` · 计划：`tasks/plan-llm-gateway.md` · 账本：`tasks/todo-llm-gateway.md`
 > 最后更新：2026-11-30
 
 ## 结论

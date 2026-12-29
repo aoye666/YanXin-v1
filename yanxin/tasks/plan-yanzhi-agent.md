@@ -1,6 +1,6 @@
 # Plan: yanzhi-agent — V1
 
-> Spec: `../../SPEC-yanzhi-agent.md` · 账本：`tasks/todo-yanzhi-agent.md`
+> Spec: `../../../开发说明/SPEC-yanzhi-agent.md` · 账本：`tasks/todo-yanzhi-agent.md`
 
 ## 目标与边界
 

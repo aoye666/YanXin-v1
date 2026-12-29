@@ -1,6 +1,6 @@
 # Task List: agent-engine — V1
 
-> Plan: `tasks/plan-agent-engine.md` · Spec: `../../SPEC-agent-engine.md`
+> Plan: `tasks/plan-agent-engine.md` · Spec: `../../../开发说明/SPEC-agent-engine.md`
 
 ## Phase 1: 数据模型与迁移
 

@@ -1,6 +1,6 @@
 # Task List: yanzhi-plugins — V1
 
-> Plan: `tasks/plan-yanzhi-plugins.md` · Spec: `../../SPEC-yanzhi-plugins.md`
+> Plan: `tasks/plan-yanzhi-plugins.md` · Spec: `../../../开发说明/SPEC-yanzhi-plugins.md`
 
 ## Phase 1: 世界插件
 

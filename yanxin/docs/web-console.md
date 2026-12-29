@@ -1,6 +1,6 @@
 # web-console 模块说明（V1）
 
-> 对应 spec：`../../SPEC-web-console.md`；计划：`tasks/plan-web-console.md`；账本：`tasks/todo-web-console.md`。
+> 对应 spec：`../../../开发说明/SPEC-web-console.md`；计划：`tasks/plan-web-console.md`；账本：`tasks/todo-web-console.md`。
 
 ## 已实现（骨架）
 

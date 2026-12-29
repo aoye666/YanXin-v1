@@ -1,6 +1,6 @@
 # memory 模块交接（V1）
 
-> spec：`../../SPEC-memory.md` · 计划：`tasks/plan-memory.md` · 账本：`tasks/todo-memory.md`
+> spec：`../../../开发说明/SPEC-memory.md` · 计划：`tasks/plan-memory.md` · 账本：`tasks/todo-memory.md`
 > 最后更新：2026-11-27
 
 ## 结论

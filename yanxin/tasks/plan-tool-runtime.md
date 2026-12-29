@@ -1,6 +1,6 @@
 # Plan: tool-runtime — V1
 
-> Spec: `../../SPEC-tool-runtime.md` · 账本：`tasks/todo-tool-runtime.md`
+> Spec: `../../../开发说明/SPEC-tool-runtime.md` · 账本：`tasks/todo-tool-runtime.md`
 
 ## 目标与边界
 

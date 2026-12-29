@@ -1,6 +1,6 @@
 # plugin-system 模块说明（V1）
 
-> 对应 spec：`../../SPEC-plugin-system.md`；计划：`tasks/plan-plugin-system.md`；账本：`tasks/todo-plugin-system.md`。
+> 对应 spec：`../../../开发说明/SPEC-plugin-system.md`；计划：`tasks/plan-plugin-system.md`；账本：`tasks/todo-plugin-system.md`。
 
 ## 已实现
 

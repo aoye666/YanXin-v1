@@ -1,6 +1,6 @@
 # Plan: scheduler — V1
 
-> Spec: `../../SPEC-scheduler.md` · 账本：`tasks/todo-scheduler.md`
+> Spec: `../../../开发说明/SPEC-scheduler.md` · 账本：`tasks/todo-scheduler.md`
 
 ## 目标与边界
 

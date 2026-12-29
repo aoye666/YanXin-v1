@@ -1,6 +1,6 @@
 # Plan: yanzhi-plugins — V1
 
-> Spec: `../../SPEC-yanzhi-plugins.md` · 账本：`tasks/todo-yanzhi-plugins.md`
+> Spec: `../../../开发说明/SPEC-yanzhi-plugins.md` · 账本：`tasks/todo-yanzhi-plugins.md`
 
 ## 目标与边界
 

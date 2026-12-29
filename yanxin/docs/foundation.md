@@ -1,6 +1,6 @@
 # foundation 模块说明（V1 实现状态）
 
-> 对应 spec：`../../SPEC-foundation.md`；任务账本：`tasks/todo.md`。
+> 对应 spec：`../../../开发说明/SPEC-foundation.md`；任务账本：`tasks/todo.md`。
 
 ## 已实现
 

@@ -1,6 +1,6 @@
 # Task List: foundation — V1
 
-> Plan: `tasks/plan.md` · Spec: `../../SPEC-foundation.md`
+> Plan: `tasks/plan.md` · Spec: `../../../开发说明/SPEC-foundation.md`
 
 ## Phase 1: 仓库与基础层
 

@@ -1,6 +1,6 @@
 # foundation 模块交接（V1）
 
-> spec：`../../SPEC-foundation.md` · 计划：`tasks/plan.md` · 账本：`tasks/todo.md`
+> spec：`../../../开发说明/SPEC-foundation.md` · 计划：`tasks/plan.md` · 账本：`tasks/todo.md`
 > 最后更新：2026-11-27（阶段 1 可行性验证全部完成）
 
 ## 结论

@@ -1,6 +1,6 @@
 # yanzhi-agent 模块交接（V1）
 
-> spec：`../../SPEC-yanzhi-agent.md` · 计划：`../../yanxin/tasks/plan-yanzhi-agent.md` · 账本：`../../yanxin/tasks/todo-yanzhi-agent.md`
+> spec：`../../../开发说明/SPEC-yanzhi-agent.md` · 计划：`../../yanxin/tasks/plan-yanzhi-agent.md` · 账本：`../../yanxin/tasks/todo-yanzhi-agent.md`
 > 最后更新：2026-11-30
 
 ## 结论

@@ -1,6 +1,6 @@
 # Task List: ops-distribution — V1
 
-> Plan: `tasks/plan-ops-distribution.md` · Spec: `../../SPEC-ops-distribution.md`
+> Plan: `tasks/plan-ops-distribution.md` · Spec: `../../../开发说明/SPEC-ops-distribution.md`
 
 ## Phase 1: CLI 补全
 

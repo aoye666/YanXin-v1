@@ -1,6 +1,6 @@
 # ops-distribution 模块说明（V1）
 
-> 对应 spec：`../../SPEC-ops-distribution.md`；计划：`tasks/plan-ops-distribution.md`；账本：`tasks/todo-ops-distribution.md`。
+> 对应 spec：`../../../开发说明/SPEC-ops-distribution.md`；计划：`tasks/plan-ops-distribution.md`；账本：`tasks/todo-ops-distribution.md`。
 
 ## 内容
 

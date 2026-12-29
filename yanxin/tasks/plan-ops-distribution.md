@@ -1,6 +1,6 @@
 # Plan: ops-distribution — V1
 
-> Spec: `../../SPEC-ops-distribution.md` · 账本：`tasks/todo-ops-distribution.md`
+> Spec: `../../../开发说明/SPEC-ops-distribution.md` · 账本：`tasks/todo-ops-distribution.md`
 
 ## 目标与边界
 

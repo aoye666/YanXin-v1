@@ -1,6 +1,6 @@
 # tool-runtime 模块说明（V1）
 
-> 对应 spec：`../../SPEC-tool-runtime.md`；计划：`tasks/plan-tool-runtime.md`；账本：`tasks/todo-tool-runtime.md`。
+> 对应 spec：`../../../开发说明/SPEC-tool-runtime.md`；计划：`tasks/plan-tool-runtime.md`；账本：`tasks/todo-tool-runtime.md`。
 
 ## 已实现
 

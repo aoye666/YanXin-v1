@@ -189,7 +189,7 @@ C stub：`storage/bridge.c`（168 行）、`audit/sha256.c`（31 行）、`secre
 | 5 | 修 B1（`@http` 同进程） | 网关端到端测试通过 |
 | 6 | 修 B2（SIGTERM） | `yanxin gateway` 收到 TERM 后打印 `gateway_stop` 并释放端口 |
 
-**任一项失败 → 停下来重新评估方案**（见 `docs/DECISION-PACK.md` §5）
+**任一项失败 → 停下来重新评估方案**（见 `../../开发说明/DECISION-PACK.md` §5）
 
 ### 阶段 2：按模块推进（约 65–90 轮）
 
@@ -238,7 +238,7 @@ C stub：`storage/bridge.c`（168 行）、`audit/sha256.c`（31 行）、`secre
 | 要做什么 | 看哪个文件 |
 |---|---|
 | 了解整体架构 | `CAPABILITY-MAP.md` |
-| 判断要不要继续 | `docs/DECISION-PACK.md` |
+| 判断要不要继续 | `../../开发说明/DECISION-PACK.md` |
 | 看 foundation 怎么设计的 | `SPEC-foundation.md` |
 | 看 gateway 怎么设计的 | `SPEC-llm-gateway.md` |
 | 知道 foundation 有啥坑 | `yanxin/docs/HANDOFF-foundation.md` |

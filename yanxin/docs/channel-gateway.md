@@ -1,6 +1,6 @@
 # channel-gateway 模块说明（V1）
 
-> 对应 spec：`../../SPEC-channel-gateway.md`；计划：`tasks/plan-channel-gateway.md`；账本：`tasks/todo-channel-gateway.md`。
+> 对应 spec：`../../../开发说明/SPEC-channel-gateway.md`；计划：`tasks/plan-channel-gateway.md`；账本：`tasks/todo-channel-gateway.md`。
 
 ## 已实现
 

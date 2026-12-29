@@ -1,6 +1,6 @@
 # scheduler 模块交接（V1）
 
-> spec：`../../SPEC-scheduler.md` · 计划：`tasks/plan-scheduler.md` · 账本：`tasks/todo-scheduler.md`
+> spec：`../../../开发说明/SPEC-scheduler.md` · 计划：`tasks/plan-scheduler.md` · 账本：`tasks/todo-scheduler.md`
 > 最后更新：2026-11-27
 
 ## 结论

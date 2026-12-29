@@ -1,80 +1,98 @@
-# 研心 V1（MoonBit）
+# 研心 V1（YanXin）
 
-**研心（yanxin）** = MoonBit native、无 DSH、多进程的开源 Agent 基底。
-**研志（yanzhi）** = 跑在研心上的官方 Agent（四模式 + 五组官方插件）。
+**研心（YanXin）** 是一个用 [MoonBit](https://www.moonbitlang.com/) 编写的、native 编译、多进程架构的开源 Agent 基底，不绑定任何特定 Agent 平台。
+**研志（YanZhi）** 是运行在研心之上的官方 Agent，提供四种工作模式与五组插件（世界、陪伴、群聊、媒体、预设）。
 
-> 仓库为 **私有**。克隆时用户名填 `cnb`，密码填 CNB 访问令牌。
+本仓库是 monorepo，`moon.work` 同时构建 `yanxin/`（基底）与 `yanzhi/`（官方 Agent）。
 
-## 仓库结构（monorepo）
+## 主要能力
 
-`moon.work` 声明 workspace，两个 MoonBit 模块一起构建：
+- **模型网关**：多 Provider 路由、真实流式输出、限流与重试、token 用量统计、embedding；密钥只走环境变量或密钥库，不落配置文件。
+- **Agent 与记忆**：会话/任务/上下文管理、策略与审批、单事务落库；SQLite 记忆引擎支持 FTS5 与向量召回、场景可见性、写回与 Markdown 导入，后端可插拔。
+- **工具与插件**：内置工具统一执行入口（审计 + 超时）、MCP 客户端、PTY 终端；插件以 sidecar 进程运行，经 JSON-RPC 与宿主通信，受 manifest 权限约束。
+- **调度与渠道**：cron / 间隔 / 一次性任务，支持月末、闰年与跨年边界；渠道网关适配 Milky、QQ 官方与 OneBot 11。
+- **Web 控制台**：REST API、SSE 事件流、WebSocket 终端、PBKDF2 认证、初始化向导、配置与审计。
+- **发行与运维**：CLI（`version` / `init` / `doctor` / `console`）、systemd 单元、Docker 配置、打包与校验脚本。
+- **研志**：世界 tick、群管意图、免打扰、情绪与画像、记忆写回、预设打包。
 
-```text
-.
-├── moon.work              # workspace：./yanxin + ./yanzhi
-├── yanxin/                # 基底（10 个模块）
-├── yanzhi/                # 官方 Agent（五组插件 + 安装器）
-├── CAPABILITY-MAP.md      # 12 模块能力地图（已批准）
-├── SPEC-<module>.md       # 各模块规格（12 份）
-├── HANDOFF.md             # ★ 交接文档，先读这个
-└── docs/DECISION-PACK.md  # 成本/风险/方案对比
-```
+## 快速开始
 
-## 30 秒上手
+### 前置依赖
+
+- [MoonBit 工具链](https://www.moonbitlang.com/)（`moon` / `moonc`）
+- C 编译器：MoonBit native 后端需要 `cc`（或 `zig cc`）。若系统没有 gcc/clang，可用 Zig 自带的 `zig cc` 并设 `MOON_CC` 指向包装脚本。
 
 ```bash
-# 私有仓：用户名 cnb，密码填访问令牌
-git clone https://cnb.cool/aoye666/yanxin-v1
-cd yanxin-v1
-
 export PATH="$HOME/.moon/bin:$PATH"
-export MOON_CC="$HOME/toolchain/cc-wrapper.sh"   # native 编译需要 zig cc wrapper
-
-moon check            # 0 errors
-moon test             # yanxin 227 + yanzhi 25，全绿
-moon fmt --check
+# 例如用 zig cc（无系统 gcc 时）：
+# export MOON_CC="$HOME/toolchain/cc-wrapper.sh"
 ```
 
-构建与冒烟：
+### 检查与测试
 
 ```bash
-cd yanxin && ./scripts/build-native.sh
+moon check
+moon test --release
+```
+
+`web-console` 必须加 `--release`：其认证测试使用 120,000 轮 PBKDF2，debug 构建会非常慢。
+
+在内存较小的机器上（例如 4 核 / 4GB），不要跑无限制的全量并发编译；设 `RAYON_NUM_THREADS=1` 并逐包串行测试：
+
+```bash
+moon test yanxin/web-console --release -j 1 --no-parallelize
+```
+
+### 构建与启动
+
+```bash
+cd yanxin
+./scripts/build-native.sh
 BIN=./_build/native/release/build/aoye/yanxin/cmd/yanxin/yanxin.exe
 
 $BIN version --json
 $BIN init --data-dir /tmp/yanxin-demo
 $BIN doctor --data-dir /tmp/yanxin-demo
 
-# Web 控制台（首次启动打印初始管理员密码）
+# Web 控制台：首次启动会打印初始管理员密码
 $BIN console --data-dir /tmp/yanxin-demo --port 8787
-
-# 装研志
-cd ../yanzhi && moon build cmd/yanzhi --release --target native
 ```
 
-## 状态
+配置模型密钥时不要写进 `config.yml`，通过环境变量 `YANXIN_KEY_<REF>` 或密钥库提供。
 
-| 模块 | 状态 |
-| --- | --- |
-| foundation / agent-engine / memory / plugin-system / scheduler / tool-runtime / channel-gateway | 完成 |
-| llm-gateway | 完成（vault 接线、provider.models 严格校验待补） |
-| web-console | 认证 / 登录页 / 工作台 / SSE / WS 终端 / 对话发送；任务创建待补 |
-| ops-distribution | 安装器 / systemd / Docker / 打包 / CI 完成，真机安装待验 |
-| yanzhi 插件（world/companion/group/media/preset） | 纯逻辑层完成，sidecar 打包待补 |
-| yanzhi-agent | 安装器 + verify + CLI 完成 |
+## 仓库结构
 
-测试：**yanxin 227 passed / yanzhi 25 passed**，`moon check` 0 errors。
+```text
+.
+├── moon.work                  # workspace：./yanxin + ./yanzhi
+├── yanxin/                    # 研心基底（10 个模块）
+├── yanzhi/                    # 研志官方 Agent 与五组插件
+├── 开发说明/                   # ★ 全部开发文档（规格、能力地图、现状、交接）
+├── LICENSE                    # Apache-2.0
+└── README.md                  # 本文
+```
 
-> yanzhi 的 25 是整个 `yanzhi/` 模块的合计：五组插件 world 5 / companion 3 / group 3 / media 1 / preset 1（共 13），加 agent 12。不要把 25 重复计到五组插件头上。
+## 文档
 
-## 开发约定
+入口在 [开发说明/README.md](开发说明/README.md)：
 
-- **先读 `HANDOFF.md`**：现状、剩余工作、环境坑、MoonBit 语法坑都在里面。
-- 模块级细节看 `yanxin/docs/HANDOFF-<module>.md`。
-- 每步跑 `moon check` + `moon test`；改完跑 `moon fmt`。
-- 依赖版本钉子：`moonbitlang/async@0.22.5`（0.22.10 与 moonc 不兼容）。
-- 不要把真实密钥写进 `config.yml`；provider key 走环境变量 `YANXIN_KEY_<REF>`。
+- [CAPABILITY-MAP.md](开发说明/CAPABILITY-MAP.md) — 12 个模块的职责、依赖与构建顺序
+- [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md) — 13 份 SPEC 的逐条对齐结果与剩余缺口
+- `开发说明/SPEC-*.md` — 13 份模块规格与验收标准
+- [HANDOFF.md](开发说明/HANDOFF.md) — 交接记录与环境注意事项
+- [DECISION-PACK.md](开发说明/DECISION-PACK.md) — 早期方案与成本决策
+
+各包另有模块级说明在 `yanxin/docs/`，发行安装说明在 `yanxin/ops-distribution/docs/`。
+
+## 当前状态
+
+`moon check` 0 errors，逐包串行全量测试 **480/480 通过**（`yanxin` 与 `yanzhi` 共 26 个测试包）。
+与 13 份 SPEC 的对齐仍在推进，尚未完成的能力与真机验证项见 [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md)。
 
 ## 许可
 
-Apache-2.0
+本项目采用 [Apache License 2.0](LICENSE)。仓库中随附的第三方 C 源码（如 SQLite amalgamation）沿用各自原许可证。
+
+## 参与
+
+欢迎 issue 与 PR。改动请附对应测试，并保证 `moon check` 与相关包测试通过；建议提交前跑 `moon fmt`。涉及 SPEC 能力的改动请同步更新 `开发说明/SPEC-GAPS-20261222.md`。

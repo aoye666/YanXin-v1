@@ -1,6 +1,6 @@
 # Task List: tool-runtime — V1
 
-> Plan: `tasks/plan-tool-runtime.md` · Spec: `../../SPEC-tool-runtime.md`
+> Plan: `tasks/plan-tool-runtime.md` · Spec: `../../../开发说明/SPEC-tool-runtime.md`
 
 ## Phase 1: 工具模型与注册表
 

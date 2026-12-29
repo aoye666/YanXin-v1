@@ -1,6 +1,6 @@
 # Task List: channel-gateway — V1
 
-> Plan: `tasks/plan-channel-gateway.md` · Spec: `../../SPEC-channel-gateway.md`
+> Plan: `tasks/plan-channel-gateway.md` · Spec: `../../../开发说明/SPEC-channel-gateway.md`
 
 ## Phase 1: 统一模型与协议解析
 

@@ -1,6 +1,6 @@
 # ops-distribution 模块交接（V1）
 
-> spec：`../../SPEC-ops-distribution.md` · 计划：`tasks/plan-ops-distribution.md` · 账本：`tasks/todo-ops-distribution.md`
+> spec：`../../../开发说明/SPEC-ops-distribution.md` · 计划：`tasks/plan-ops-distribution.md` · 账本：`tasks/todo-ops-distribution.md`
 > 最后更新：2026-11-30
 
 ## 结论

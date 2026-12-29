@@ -1,6 +1,6 @@
 # Plan: web-console — V1
 
-> Spec: `../../SPEC-web-console.md` · 账本：`tasks/todo-web-console.md`
+> Spec: `../../../开发说明/SPEC-web-console.md` · 账本：`tasks/todo-web-console.md`
 
 ## 目标与边界
 

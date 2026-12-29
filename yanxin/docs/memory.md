@@ -1,6 +1,6 @@
 # memory 模块说明（V1）
 
-> 对应 spec：`../../SPEC-memory.md`；计划：`tasks/plan-memory.md`；账本：`tasks/todo-memory.md`。
+> 对应 spec：`../../../开发说明/SPEC-memory.md`；计划：`tasks/plan-memory.md`；账本：`tasks/todo-memory.md`。
 
 ## 已实现
 

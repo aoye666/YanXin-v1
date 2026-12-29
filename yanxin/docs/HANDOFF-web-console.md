@@ -1,6 +1,6 @@
 # web-console 模块交接（V1）
 
-> spec：`../../SPEC-web-console.md` · 计划：`tasks/plan-web-console.md` · 账本：`tasks/todo-web-console.md`
+> spec：`../../../开发说明/SPEC-web-console.md` · 计划：`tasks/plan-web-console.md` · 账本：`tasks/todo-web-console.md`
 > 最后更新：2026-11-30
 
 ## 结论

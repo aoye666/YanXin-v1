@@ -1,6 +1,6 @@
 # Task List: llm-gateway — V1
 
-> Plan: `tasks/plan-llm-gateway.md` · Spec: `../../SPEC-llm-gateway.md`
+> Plan: `tasks/plan-llm-gateway.md` · Spec: `../../../开发说明/SPEC-llm-gateway.md`
 
 ## Phase 1: 契约与配置
 

@@ -1,6 +1,6 @@
 # Implementation Plan: llm-gateway — V1
 
-Source spec: `../../SPEC-llm-gateway.md`
+Source spec: `../../../开发说明/SPEC-llm-gateway.md`
 
 ## Overview
 

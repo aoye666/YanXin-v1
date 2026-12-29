@@ -1,6 +1,6 @@
 # tool-runtime 模块交接（V1）
 
-> spec：`../../SPEC-tool-runtime.md` · 计划：`tasks/plan-tool-runtime.md` · 账本：`tasks/todo-tool-runtime.md`
+> spec：`../../../开发说明/SPEC-tool-runtime.md` · 计划：`tasks/plan-tool-runtime.md` · 账本：`tasks/todo-tool-runtime.md`
 > 最后更新：2026-11-30
 
 ## 结论

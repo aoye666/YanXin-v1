@@ -1,6 +1,6 @@
 # Plan: channel-gateway — V1
 
-> Spec: `../../SPEC-channel-gateway.md` · 账本：`tasks/todo-channel-gateway.md`
+> Spec: `../../../开发说明/SPEC-channel-gateway.md` · 账本：`tasks/todo-channel-gateway.md`
 
 ## 目标与边界
 

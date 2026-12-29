@@ -80,7 +80,7 @@ yanxin/                          # 基底仓库根
 ├── scripts/
 │   ├── test-foundation.sh
 │   └── build-native.sh
-└── docs/
+└── 开发说明/
     ├── CAPABILITY-MAP.md
     ├── SPEC-foundation.md
     └── ...

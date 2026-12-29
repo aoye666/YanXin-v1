@@ -1,6 +1,6 @@
 # Task List: web-console — V1
 
-> Plan: `tasks/plan-web-console.md` · Spec: `../../SPEC-web-console.md`
+> Plan: `tasks/plan-web-console.md` · Spec: `../../../开发说明/SPEC-web-console.md`
 
 ## Phase 1: 服务骨架与认证
 

@@ -1,6 +1,6 @@
 # Plan: plugin-system — V1
 
-> Spec: `../../SPEC-plugin-system.md` · 账本：`tasks/todo-plugin-system.md`
+> Spec: `../../../开发说明/SPEC-plugin-system.md` · 账本：`tasks/todo-plugin-system.md`
 
 ## 目标与边界
 

@@ -1,6 +1,6 @@
 # agent-engine 模块说明（V1）
 
-> 对应 spec：`../../SPEC-agent-engine.md`；计划：`tasks/plan-agent-engine.md`；账本：`tasks/todo-agent-engine.md`。
+> 对应 spec：`../../../开发说明/SPEC-agent-engine.md`；计划：`tasks/plan-agent-engine.md`；账本：`tasks/todo-agent-engine.md`。
 
 ## 已实现
 

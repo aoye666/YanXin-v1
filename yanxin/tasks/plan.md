@@ -1,6 +1,6 @@
 # Implementation Plan: foundation — V1
 
-Source spec: `../../SPEC-foundation.md`
+Source spec: `../../../开发说明/SPEC-foundation.md`
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Task List: yanzhi-agent — V1
 
-> Plan: `tasks/plan-yanzhi-agent.md` · Spec: `../../SPEC-yanzhi-agent.md`
+> Plan: `tasks/plan-yanzhi-agent.md` · Spec: `../../../开发说明/SPEC-yanzhi-agent.md`
 
 ## Phase 1: 包模型与组装
 

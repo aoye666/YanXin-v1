@@ -7,7 +7,7 @@
 
 ## 0. 一句话现状
 
-**仓库**：<https://cnb.cool/aoye666/yanxin-v1>（CNB **私有**，monorepo，`moon.work` 含 `yanxin` + `yanzhi`）
+**仓库**：<https://github.com/aoye666/YanXin-v1>（公开，monorepo，`moon.work` 含 `yanxin` + `yanzhi`）
 **12 个模块的 SPEC 全部走完**，可运行产物齐备：
 
 | 仓库目录 | 模块 | 状态 |
@@ -916,8 +916,8 @@ dyad-canon / speech-style / boundaries / address-map 等）与旧模板原文一
 ## 1. 立刻能做的事
 
 ```bash
-# 0) 克隆（HTTPS + 访问令牌：用户名 cnb，密码 token）
-git clone https://cnb.cool/aoye666/yanxin-v1
+# 0) 克隆
+git clone https://github.com/aoye666/YanXin-v1.git
 cd yanxin-v1
 
 export PATH="$HOME/.moon/bin:$PATH"
@@ -982,10 +982,10 @@ cd ../yanzhi && ./build 2>/dev/null || moon build cmd/yanzhi --release --target 
 
 ## 3. 仓库与目录结构
 
-**仓库**：<https://cnb.cool/aoye666/yanxin-v1>（CNB **私有仓**；认证：用户名填 `cnb`，密码填访问令牌，令牌需有该仓库读权限）
+**仓库**：<https://github.com/aoye666/YanXin-v1>（公开仓库）
 
 ```bash
-git clone https://cnb.cool/aoye666/yanxin-v1 yanxin-v1
+git clone https://github.com/aoye666/YanXin-v1.git yanxin-v1
 ```
 
 **这是 monorepo**：`moon.work` 声明了两个 MoonBit 模块，workspace 依赖可直接解析。
@@ -995,10 +995,7 @@ yanxin-v1/
 ├── moon.work                   ← workspace：./yanxin + ./yanzhi
 ├── .gitattributes              ← 统一 LF 行尾（防 VERSION/*.sh 被写成 CRLF）
 ├── README.md                   ← 项目总览
-├── HANDOFF.md                  ← 本文（先读）
-├── CAPABILITY-MAP.md           ← 12 模块能力地图（已批准）
-├── SPEC-<module>.md            ← 12 份模块规格
-├── docs/DECISION-PACK.md       ← 成本/风险/方案对比
+├── 开发说明/                   ← 本文 + 能力地图 + 13 份 SPEC + 决策包 + 差距报告
 ├── yanxin/                     ← 基底（git 历史保留）
 │   ├── moon.mod                ← 依赖 async@0.22.5、moonyaml@0.2.1、本地 aoye/yanxin
 │   ├── foundation/             ← 9 个包 + 5 个 C stub（SQLite/SHA256/OpenSSL/UDS/PTY）
@@ -1197,9 +1194,9 @@ export MOON_CC="$HOME/toolchain/cc-wrapper.sh"  # native 编译需要 C 编译�
 
 | 要做什么 | 看哪个文件 |
 |---|---|
-| 了解整体架构 | `CAPABILITY-MAP.md` |
-| 判断要不要继续 | `docs/DECISION-PACK.md` |
-| 看某模块怎么设计 | `SPEC-<module>.md`（12 个都在根目录） |
+| 了解整体架构 | `开发说明/CAPABILITY-MAP.md` |
+| 判断要不要继续 | `开发说明/DECISION-PACK.md` |
+| 看某模块怎么设计 | `开发说明/SPEC-<module>.md` |
 | 知道某模块有啥坑 | `yanxin/docs/HANDOFF-<module>.md` |
 | 查 IPC 协议 | `yanxin/docs/IPC.md` |
 | 查 CLI 用法 | `yanxin/docs/foundation.md` |

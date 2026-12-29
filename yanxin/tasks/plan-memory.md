@@ -1,6 +1,6 @@
 # Plan: memory — V1
 
-> Spec: `../../SPEC-memory.md` · 账本：`tasks/todo-memory.md`
+> Spec: `../../../开发说明/SPEC-memory.md` · 账本：`tasks/todo-memory.md`
 
 ## 目标与边界
 

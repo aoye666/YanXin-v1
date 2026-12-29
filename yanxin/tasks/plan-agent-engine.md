@@ -1,6 +1,6 @@
 # Plan: agent-engine — V1
 
-> Spec: `../../SPEC-agent-engine.md` · 账本：`tasks/todo-agent-engine.md`
+> Spec: `../../../开发说明/SPEC-agent-engine.md` · 账本：`tasks/todo-agent-engine.md`
 > 依赖：`foundation`（storage / ipc / log / audit）、`llm-gateway`（ChatRequest / ChatResult / chat_with_route）
 
 ## 目标与边界

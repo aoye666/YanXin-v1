@@ -1,6 +1,6 @@
 # Task List: memory — V1
 
-> Plan: `tasks/plan-memory.md` · Spec: `../../SPEC-memory.md`
+> Plan: `tasks/plan-memory.md` · Spec: `../../../开发说明/SPEC-memory.md`
 
 ## Phase 1: 桶与存储
 

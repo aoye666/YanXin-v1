@@ -1,6 +1,6 @@
 # plugin-system 模块交接（V1）
 
-> spec：`../../SPEC-plugin-system.md` · 计划：`tasks/plan-plugin-system.md` · 账本：`tasks/todo-plugin-system.md`
+> spec：`../../../开发说明/SPEC-plugin-system.md` · 计划：`tasks/plan-plugin-system.md` · 账本：`tasks/todo-plugin-system.md`
 > 最后更新：2026-11-27
 
 ## 结论
