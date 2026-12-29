@@ -66,7 +66,7 @@ impl MemoryBackend for SqliteMemoryBackend with fn recall(
   query,
   limit,
 ) {
-  self.recall_scene(bucket, query, limit, Direct)
+  MemoryBackend::recall_scene(self, bucket, query, limit, Direct)
 }
 
 ///|
