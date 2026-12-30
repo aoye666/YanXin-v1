@@ -38,6 +38,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: MoonBit 版本
         run: moon version --all
+      - name: 更新依赖索引
+        run: moon update
       - name: 类型检查
         run: moon check
       - name: 原生构建

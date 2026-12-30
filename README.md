@@ -129,6 +129,6 @@ $BIN console --data-dir /tmp/yanxin-demo --port 8787
 
 欢迎 issue 与 PR。完整贡献流程（DCO 签署、代码风格、测试基准、提交步骤）见 [CONTRIBUTING.md](CONTRIBUTING.md)。所有提交需带 `Signed-off-by` 行（`git commit -s`），表示接受 [DCO.txt](DCO.txt)；不要求签署 CLA。改动请附对应测试，并保证 `moon check` 与相关包测试通过；涉及 SPEC 能力的改动请同步更新 `开发说明/SPEC-GAPS-20261222.md`。
 
-CI 在 PR 与推送到 `main` 时运行：PR 检查 DCO 签署，然后执行 `moon check`、`moon build --target native --release` 与 `moon test --release`，配置见 `.github/workflows/ci.yml`。
+CI 在 PR 与推送到 `main` 时运行：PR 额外检查 DCO 签署；随后 `moon update` 刷新依赖索引，执行 `moon check`、`moon build --target native --release` 与 `moon test --release`。配置见 `.github/workflows/ci.yml`。
 
 **维护者向远端推送 `main` 前必须同时更新 `README.md` 与 `CHANGELOG.md`**：README 反映当前能力与状态，CHANGELOG 按日期记录本次推送涉及的提交与验证结果。本机 `.git/hooks/pre-push` 会拦截漏改其中任一文件的 `main` 推送；外部贡献者无需改这两份文件，由维护者合并时统一更新。
