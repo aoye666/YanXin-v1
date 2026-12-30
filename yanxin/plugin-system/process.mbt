@@ -86,27 +86,32 @@ pub async fn spawn_plugin(
   let child = @proc.spawn(group, entry, ["--ipc", socket_path]) catch {
     _ => raise process_error("启动插件进程失败：\{entry}")
   }
-  // 等 socket 文件出现
+  // 等 socket 文件出现并连接成功：文件出现到 listen() 之间可能有一小段竞态，
+  // 首次 connect 可能被拒（ECONNREFUSED），要重试到超时。
+  let mut conn : PluginConnection? = None
   let mut waited : Int32 = 0
   while waited < LISTEN_TIMEOUT_MS {
     let ready = @fs.exists(socket_path) catch { _ => false }
     if ready {
-      break
+      conn = Some(
+        PluginConnection::connect(group, socket_path, manifest, services),
+      ) catch {
+        _ => None
+      }
+      if conn is Some(_) {
+        break
+      }
     }
     @async.sleep(POLL_INTERVAL_MS)
     waited = waited + POLL_INTERVAL_MS
   }
-  let ready = @fs.exists(socket_path) catch { _ => false }
-  if !ready {
-    @proc.Process::cancel(child)
-    raise process_error(
-      "插件未在 \{LISTEN_TIMEOUT_MS}ms 内监听：\{socket_path}",
-    )
-  }
-  let conn = PluginConnection::connect(group, socket_path, manifest, services) catch {
-    _ => {
+  let conn = match conn {
+    Some(value) => value
+    None => {
       @proc.Process::cancel(child)
-      raise process_error("连接插件失败：\{socket_path}")
+      raise process_error(
+        "插件未在 \{LISTEN_TIMEOUT_MS}ms 内监听或连接失败：\{socket_path}",
+      )
     }
   }
   { manifest, child, conn, socket_path, tools: [], }

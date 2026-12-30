@@ -45,4 +45,6 @@ jobs:
       - name: 原生构建
         run: moon build --target native --release -j 2
       - name: 测试
+        env:
+          YANXIN_TEST_EXEC_ROOT: ${{ runner.temp }}
         run: moon test --release -j 2

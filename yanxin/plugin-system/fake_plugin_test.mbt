@@ -26,9 +26,10 @@ async fn fixture_dir() -> String? {
   let candidates = [
     @env.get_env_var("YANXIN_FAKE_PLUGIN_DIR").unwrap_or(""),
     cwd + "/tests/fixtures/fake_plugin",
+    cwd + "/plugin-system/tests/fixtures/fake_plugin",
     cwd + "/yanxin/plugin-system/tests/fixtures/fake_plugin",
     cwd + "/../plugin-system/tests/fixtures/fake_plugin",
-    "/data/dsh/home/yanxin-v1/yanxin/plugin-system/tests/fixtures/fake_plugin",
+    cwd + "/../yanxin/plugin-system/tests/fixtures/fake_plugin",
   ]
   for path in candidates {
     if path != "" {

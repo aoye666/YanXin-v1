@@ -22,7 +22,8 @@ async fn plugin_fixture_dir() -> String? {
     cwd + "/../plugin-system/tests/fixtures/fake_plugin",
     cwd + "/plugin-system/tests/fixtures/fake_plugin",
     cwd + "/yanxin/plugin-system/tests/fixtures/fake_plugin",
-    "/data/dsh/home/yanxin-v1/yanxin/plugin-system/tests/fixtures/fake_plugin",
+    cwd + "/../yanxin/plugin-system/tests/fixtures/fake_plugin",
+    cwd + "/tests/fixtures/fake_plugin",
   ]
   for path in candidates {
     let found = @fs.exists(path + "/entry.sh") catch { _ => false }
