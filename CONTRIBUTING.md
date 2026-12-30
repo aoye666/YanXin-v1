@@ -42,7 +42,7 @@ CI 会检查 PR 中每个非合并提交的 `Signed-off-by` 是否与作者邮�
 ## 测试基准
 
 - PR 门槛：`moon check` 0 errors，受影响包的测试通过。
-- 当前全量基线：543/543 通过（26 个测试包），以 README「当前状态」为准。
+- 当前全量基线：`moon test --release` **578/578 通过**（CI，2026-12-30），以 README「当前状态」为准。
 - 小内存机器（4 核 / 4GB 级）逐包串行：
   `RAYON_NUM_THREADS=1 moon test <包> --release -j 1 --no-parallelize`
 - `yanxin/web-console` 必须加 `--release`（PBKDF2 12 万轮，debug 构建过慢）。

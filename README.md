@@ -118,7 +118,7 @@ $BIN console --data-dir /tmp/yanxin-demo --port 8787
 
 ## 当前状态
 
-`moon check` 0 errors，逐包串行全量测试 **543/543 通过**（`yanxin` 与 `yanzhi` 共 26 个测试包）。
+`moon check` 0 errors，CI 全量 `moon test --release` **578/578 通过**（2026-12-30）；小内存机器的逐包串行测试方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 与 13 份 SPEC 的对齐仍在推进，尚未完成的能力与真机验证项见 [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md)。
 
 ## 许可
