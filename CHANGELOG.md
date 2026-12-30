@@ -9,6 +9,11 @@
 - 新增 `.github/scripts/check-dco.sh` 与 `.github/pull_request_template.md`；README 参与段落同步更新。
 - 验证：`moon check` 0 errors；DCO 脚本通过通过/缺签名/邮箱不一致用例；工作流 YAML 语法校验通过。
 
+### `0584560` — CI 依赖索引修复
+
+- 工作流在 `moon check` 前增加 `moon update`，刷新依赖索引后再解析依赖；README 同步说明。
+- 验证：本地 `moon check` 0 errors；DCO、YAML 与脚本校验通过。
+
 ### 规格对齐 Wave 4（13 份 SPEC 剩余项收敛）
 
 - **channel-gateway**：`ChannelAdapter` trait 与 `WsChannelAdapter`、`WriteQueue` 动作下行分派、心跳与 op 6 续连、能力矩阵落库与合并/部分支持判定、默认连续 3 次失败降级、三协议图片/文件段。
