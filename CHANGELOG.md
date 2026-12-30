@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+### `d86a908` — QQ 回复 token 过期自动刷新
+
+- QQ 官方 WebSocket 长连接只在建连时取一次 access token（有效期约 2 小时），过期后心跳照常但被动回复一律 401（日志 `AccessToken无效或过期`）。`channels.mbt` 改为连接级 `QqTokenBox` 共享 token：回复遇 401 时重新取 token 写回并重试一次，`qq_read_loop` 的 op 2/op 6 也读最新值。
+- `commands_test.mbt` 的 QQ 入口测试补 401 场景断言：旧 token 401 → 刷新端点 → 新 token 重试 200。
+- 验证：`moon check` 0 errors；`moon test yanxin/web-console --release` 102/102 通过；试验机重建部署并重启，通道重新 READY。
+- 备注：本地 `moon test` 全包偶发卡在 `server_test.mb`（单跑 13/13、重跑全包通过），非本改动。
+
 ### `d862dc4` — 贡献者协议与 CI
 
 - 新增 `CONTRIBUTING.md` 与 `DCO.txt`：采用 DCO 1.1，每个 commit 用 `git commit -s` 签署 `Signed-off-by`，不要求 CLA；写明贡献规范、代码风格、测试基准与提交步骤。

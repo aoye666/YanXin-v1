@@ -10,7 +10,7 @@
 - **模型网关**：多 Provider 路由、真实流式输出、限流与重试、token 用量统计、embedding；密钥只走环境变量或密钥库，不落配置文件。
 - **Agent 与记忆**：会话/任务/上下文管理、策略与审批、单事务落库；SQLite 记忆引擎支持 FTS5 与向量召回、场景可见性、写回与 Markdown 导入，后端可插拔。
 - **工具与插件**：内置工具统一执行入口（审计 + 超时）、MCP 客户端、PTY 终端；插件以 sidecar 进程运行，经 JSON-RPC 与宿主通信，受 manifest 权限约束。
-- **调度与渠道**：cron / 间隔 / 一次性任务，支持月末、闰年与跨年边界；渠道网关适配 Milky、QQ 官方与 OneBot 11。
+- **调度与渠道**：cron / 间隔 / 一次性任务，支持月末、闰年与跨年边界；渠道网关适配 Milky、QQ 官方与 OneBot 11（QQ 官方长连接回复遇 401 自动刷新 access token 重试）。
 - **Web 控制台**：REST API、SSE 事件流、WebSocket 终端、PBKDF2 认证、初始化向导、配置与审计。
 - **发行与运维**：CLI（`version` / `init` / `doctor` / `console`）、systemd 单元、Docker 配置、打包与校验脚本。
 - **研志**：世界 tick、群管意图、免打扰、情绪与画像、记忆写回、预设打包。
