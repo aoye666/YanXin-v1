@@ -2,6 +2,13 @@
 
 ## 2026-12-30
 
+### `d862dc4` — 贡献者协议与 CI
+
+- 新增 `CONTRIBUTING.md` 与 `DCO.txt`：采用 DCO 1.1，每个 commit 用 `git commit -s` 签署 `Signed-off-by`，不要求 CLA；写明贡献规范、代码风格、测试基准与提交步骤。
+- 新增 `.github/workflows/ci.yml`：PR 检查每个非合并提交的 DCO 签署；PR 与推送到 `main` 运行 `moon check`、`moon build --target native --release` 与 `moon test --release`。
+- 新增 `.github/scripts/check-dco.sh` 与 `.github/pull_request_template.md`；README 参与段落同步更新。
+- 验证：`moon check` 0 errors；DCO 脚本通过通过/缺签名/邮箱不一致用例；工作流 YAML 语法校验通过。
+
 ### 规格对齐 Wave 4（13 份 SPEC 剩余项收敛）
 
 - **channel-gateway**：`ChannelAdapter` trait 与 `WsChannelAdapter`、`WriteQueue` 动作下行分派、心跳与 op 6 续连、能力矩阵落库与合并/部分支持判定、默认连续 3 次失败降级、三协议图片/文件段。
