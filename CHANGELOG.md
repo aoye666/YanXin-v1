@@ -9,6 +9,11 @@
 - 新增 `.github/scripts/check-dco.sh` 与 `.github/pull_request_template.md`；README 参与段落同步更新。
 - 验证：`moon check` 0 errors；DCO 脚本通过通过/缺签名/邮箱不一致用例；工作流 YAML 语法校验通过。
 
+### `c790746` — 同步 CI 测试基线
+
+- README「当前状态」与 CONTRIBUTING「测试基准」改为 CI 全量 `moon test --release` **578/578 通过**（2026-12-30）；本地逐包串行命令保留。
+- 验证：GitHub Actions 全量测试 578/578 通过。
+
 ### `3f64859` — CI 测试修复
 
 - 插件夹具查找补模块根相对路径（`cwd + "/plugin-system/..."`），去掉本机绝对路径；`spawn_plugin` 在 socket 出现后重试连接直到 5s 超时，避免 `exists` 到 `listen` 的竞态；CI 测试步骤用 `runner.temp` 作为 `YANXIN_TEST_EXEC_ROOT`。
