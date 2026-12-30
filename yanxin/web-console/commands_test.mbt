@@ -189,6 +189,58 @@ async fn fake_qq_api(
 }
 
 ///|
+/// 假 QQ API：第一笔被动回复回 401（token 过期）；`/token` 端点回新 token；
+/// 带新 token 的重试回 200。记录每个请求的 `path | Authorization`。
+async fn fake_qq_api_401(
+  port : @socket.TcpServer,
+  requests : Array[String],
+  stop_after : Int32,
+) -> Unit {
+  for _i = 0; _i < stop_after; _i = _i + 1 {
+    let (conn, _addr) = port.accept() catch { _ => return }
+    let sc = @http.ServerConnection::new(conn)
+    let parsed = sc.read_request() catch {
+      _ => {
+        sc.close()
+        continue
+      }
+    }
+    let _body = sc.read_all() catch { _ => @utf8.encode("") }
+    let auth = match
+      parsed.headers.get(@http.CaseInsensitiveString("authorization")) {
+      Some(value) => value
+      None => ""
+    }
+    let path = parsed.path
+    requests.push(path + " | " + auth)
+    let headers : Map[@http.CaseInsensitiveString, String] = Map([])
+    headers[@http.CaseInsensitiveString("content-type")] = "application/json"
+    let ok_body = if path == "/token" {
+      "{\"access_token\":\"fresh-token\"}"
+    } else if auth == "QQBot fresh-token" {
+      "{\"id\":\"reply-1\"}"
+    } else {
+      ""
+    }
+    if ok_body == "" {
+      sc.send_response(401, "Unauthorized", extra_headers=headers) catch {
+        _ => ()
+      }
+      sc.write(@utf8.encode(
+        "{\"message\":\"AccessToken无效或过期\",\"code\":11244}",
+      )) catch {
+        _ => ()
+      }
+    } else {
+      sc.send_response(200, "OK", extra_headers=headers) catch { _ => () }
+      sc.write(@utf8.encode(ok_body)) catch { _ => () }
+    }
+    sc.end_response() catch { _ => () }
+    sc.close()
+  }
+}
+
+///|
 /// QQ 入口集成：主人私聊与群聊都命中命令拦截，只走 qq_send_passive，
 /// 不进 Agent、不写 messages、不产生 llm_usage。
 /// 两个场景合并成一个测试，避免并行测试争抢 YANXIN_QQ_API_BASE。
@@ -217,11 +269,12 @@ async test "QQ 入口：/status 命中命令拦截，不进 LLM 与历史" {
     @async.sleep(80)
     // 建立主人身份（TOFU）
     assert_true(@web-console.qq_is_owner(app, "acc-q", "OWNER-1"))
+    let tokens = @web-console.QqTokenBox::new("token")
     @web-console.qq_handle_dispatch(
-      app, account, credentials, "token", private_payload,
+      app, account, credentials, tokens, private_payload,
     )
     @web-console.qq_handle_dispatch(
-      app, account, credentials, "token", group_payload,
+      app, account, credentials, tokens, group_payload,
     )
     assert_eq(requests.length(), 2)
     assert_true(requests[0].contains("/v2/users/OWNER-1/messages"))
@@ -229,6 +282,28 @@ async test "QQ 入口：/status 命中命令拦截，不进 LLM 与历史" {
     assert_true(requests[1].contains("/v2/groups/G1/messages"))
     assert_true(requests[1].contains("该命令仅在主人私聊可用"))
   })
+  // ---- 回复 401（token 过期）：刷新 token 并重试一次 ----
+  let port2 = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let listen2 = port2.addr.port()
+  let base2 = "http://127.0.0.1:" + listen2.to_string()
+  @env.set_env_var("YANXIN_QQ_API_BASE", base2)
+  @env.set_env_var("YANXIN_QQ_TOKEN_URL", base2 + "/token")
+  let requests2 : Array[String] = []
+  let tokens2 = @web-console.QqTokenBox::new("old-token")
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => fake_qq_api_401(port2, requests2, 3))
+    @async.sleep(80)
+    @web-console.qq_handle_dispatch(
+      app, account, credentials, tokens2, private_payload,
+    )
+    assert_eq(requests2.length(), 3)
+    assert_true(requests2[0].contains("/v2/users/OWNER-1/messages"))
+    assert_true(requests2[0].contains("| QQBot old-token"))
+    assert_true(requests2[1].contains("/token"))
+    assert_true(requests2[2].contains("| QQBot fresh-token"))
+    assert_eq(tokens2.value, "fresh-token")
+  })
+  @env.unset_env_var("YANXIN_QQ_TOKEN_URL")
   @env.unset_env_var("YANXIN_QQ_API_BASE")
   assert_eq(row_count(app.db, "messages"), 0L)
   assert_eq(row_count(app.db, "llm_usage"), 0L)

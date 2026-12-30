@@ -228,7 +228,7 @@ pub fn publish_chat_event(String, String, String, @json.Json) -> Unit
 
 pub fn publish_task_event(ConsoleApp, String, String) -> Unit
 
-pub async fn qq_handle_dispatch(ConsoleApp, @channel-gateway.ChannelAccount, QqCredentials, String, String) -> Unit
+pub async fn qq_handle_dispatch(ConsoleApp, @channel-gateway.ChannelAccount, QqCredentials, QqTokenBox, String) -> Unit
 
 pub async fn qq_is_owner(ConsoleApp, String, String) -> Bool
 
@@ -485,6 +485,11 @@ pub struct QqCredentials {
 pub fn QqCredentials::new(String, String, String) -> Self
 
 type QqLink
+
+pub struct QqTokenBox {
+  mut value : String
+}
+pub fn QqTokenBox::new(String) -> Self
 
 pub struct Route {
   method : String
