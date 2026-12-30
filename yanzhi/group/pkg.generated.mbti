@@ -2,23 +2,50 @@
 package "aoye/yanzhi/group"
 
 import {
+  "aoye/yanzhi/sidecar",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const CULTURE_KIND : String = "culture"
+
+pub const GROUP_SCOPE : String = "group"
+
+pub const GROUP_SOURCE : String = "group-plugin"
+
+pub const GROUP_VISIBILITY : String = "group"
+
+pub const MEMBER_KIND : String = "member"
+
 pub fn allow(ModerationState, ModerationConfig, String, String, String, Double) -> Bool
 
 pub fn build_manifest() -> @json.Json
+
+pub fn extract_emojis(String) -> Array[String]
+
+pub fn group_key(String, String, String) -> String
 
 pub fn in_dnd(ModerationConfig, Double) -> Bool
 
 pub fn plan_management_action(ManagementAction, ManagementContext) -> ManagementIntent
 
+pub fn profiles_to_json(Map[String, MemberProfile]) -> @json.Json
+
 pub fn record_reply(ModerationState, String, String, String, Double) -> Unit
 
 pub fn reset_hourly(ModerationState, String) -> Unit
 
+pub async fn run_plugin(String) -> Unit
+
 pub fn should_reply(TriggerConfig, String, Bool, Int32) -> Bool
+
+pub fn upsert_gateway_profiles(Map[String, MemberProfile], Array[@json.Json], now_ms? : Double) -> Unit
+
+pub async fn write_culture(&@sidecar.Host, String, GroupCulture) -> Bool noraise
+
+pub async fn write_member(&@sidecar.Host, String, MemberProfile) -> Bool noraise
+
+pub async fn write_profiles(&@sidecar.Host, Map[String, MemberProfile]) -> Bool noraise
 
 // Errors
 
@@ -31,11 +58,27 @@ pub enum Approval {
 
 pub struct GroupCulture {
   phrases : Map[String, Int32]
+  emojis : Map[String, Int32]
 }
 pub fn GroupCulture::count_of(Self, String) -> Int32
+pub fn GroupCulture::count_of_emoji(Self, String) -> Int32
+pub fn GroupCulture::from_json(@json.Json) -> Self
 pub fn GroupCulture::learn(Self, String) -> Unit
+pub fn GroupCulture::learn_emoji(Self, String) -> Unit
+pub fn GroupCulture::learn_message(Self, String) -> Unit
 pub fn GroupCulture::new() -> Self
+pub fn GroupCulture::to_json(Self) -> @json.Json
+pub fn GroupCulture::top_emojis(Self, limit? : Int32) -> Array[(String, Int32)]
 pub fn GroupCulture::top_phrases(Self, limit? : Int32) -> Array[String]
+
+pub struct GroupPlugin {
+  culture : GroupCulture
+  members : Map[String, MemberProfile]
+  mut host : &@sidecar.Host?
+  mut initialized : Bool
+}
+pub fn GroupPlugin::new() -> Self
+pub impl @sidecar.Plugin for GroupPlugin
 
 pub struct ManagementAction {
   kind : ManagementActionKind
@@ -77,8 +120,15 @@ pub struct MemberProfile {
   mut nickname : String
   mut messages : Int32
   mut last_seen_ms : Double
+  channel : String
+  group_id : String
+  mut first_seen_ms : Double
 }
-pub fn MemberProfile::new(String, nickname? : String) -> Self
+pub fn MemberProfile::from_gateway_json(@json.Json, now_ms? : Double) -> Self?
+pub fn MemberProfile::from_json(@json.Json) -> Self?
+pub fn MemberProfile::key(Self) -> String
+pub fn MemberProfile::merge_gateway(Self, @json.Json) -> Unit
+pub fn MemberProfile::new(String, nickname? : String, channel? : String, group_id? : String) -> Self
 pub fn MemberProfile::to_json(Self) -> @json.Json
 pub fn MemberProfile::update(Self, nickname~ : String, now_ms~ : Double) -> Unit
 

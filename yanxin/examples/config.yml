@@ -3,4 +3,5 @@ log_level: info
 services:
   - name: core
     cmd: /usr/local/bin/yanxin-core
-    args: ["--data-dir", "/var/lib/yanxin"]
+    # 主进程会自动注入 --data-dir <主进程数据目录>，不要写死绝对路径。
+    args: []

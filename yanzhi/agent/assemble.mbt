@@ -74,6 +74,13 @@ pub async fn install(
     for plugin in manifest.plugins {
       report.created.push(data_dir + "/" + plugin.path)
     }
+    for pair in @preset.console_pages() {
+      report.created.push(
+        data_dir + "/plugins/yanzhi.preset/console_pages/" + pair.0,
+      )
+    }
+    report.created.push(data_dir + "/plugins/yanzhi.world/ui/world.html")
+    report.created.push(data_dir + "/plugins/yanzhi.preset/bundle.json")
     return report
   }
   @fs.mkdir(root, recursive=true, allow_exist=true) catch {
@@ -113,6 +120,29 @@ pub async fn install(
     )
     write_file_guarded(marker, marker_content.stringify(), force, report)
   }
+  // Y2 / Y9：控制台页面（预设总览 + 世界页 iframe）与整合包清单。
+  // 页面资源与 `preset/console_pages/` 目录一一对应；世界页路径与
+  // `world` 插件 manifest 的 `consolePages` 元数据一致。
+  let preset_pages_dir = data_dir + "/plugins/yanzhi.preset/console_pages"
+  let world_ui_dir = data_dir + "/plugins/yanzhi.world/ui"
+  @fs.mkdir(preset_pages_dir, recursive=true, allow_exist=true) catch {
+    _ => ()
+  }
+  @fs.mkdir(world_ui_dir, recursive=true, allow_exist=true) catch {
+    _ => ()
+  }
+  for pair in @preset.console_pages() {
+    write_file_guarded(preset_pages_dir + "/" + pair.0, pair.1, force, report)
+    if pair.0 == "world.html" || pair.0 == "world.js" || pair.0 == "console.css" {
+      write_file_guarded(world_ui_dir + "/" + pair.0, pair.1, force, report)
+    }
+  }
+  write_file_guarded(
+    data_dir + "/plugins/yanzhi.preset/bundle.json",
+    @preset.build_bundle().stringify(),
+    force,
+    report,
+  )
   // config.yml：追加渠道骨架，不覆盖已有内容
   let config_path = data_dir + "/config.yml"
   let config_exists = @fs.exists(config_path) catch { _ => false }

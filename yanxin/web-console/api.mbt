@@ -951,8 +951,13 @@ async fn dispatch_api(
     let username = body_string(body, "username")
     let password = body_string(body, "password")
     let valid = app.auth.verify(username, password) catch { _ => false }
+    let sec = load_security_settings(app.db)
     if !valid {
-      app.auth.record_login_failure(ip)
+      app.auth.record_login_failure(
+        ip,
+        max_failures=sec.login_max_failures,
+        lock_ms=(sec.login_lock_minutes * 60_000).to_uint64(),
+      )
       return ApiResult::new(401, json_error("invalid_credentials"))
     }
     app.auth.reset_login_failures(ip)
@@ -962,7 +967,12 @@ async fn dispatch_api(
     return ApiResult::new(
       200,
       json_ok(Json::object({ "username": Json::string(username) })),
-      set_cookie=Some(build_session_cookie(token)),
+      set_cookie=Some(
+        build_session_cookie(
+          token,
+          max_age_seconds=sec.session_ttl_days * 86_400,
+        ),
+      ),
     )
   }
   // 向导状态查询不需要会话：首次启动时用户还没密码，但页面必须能知道
@@ -1241,7 +1251,13 @@ async fn dispatch_api(
           return ApiResult::new(
             200,
             result.to_json(),
-            set_cookie=Some(build_session_cookie(token)),
+            set_cookie=Some(
+              build_session_cookie(
+                token,
+                max_age_seconds=load_security_settings(app.db).session_ttl_days *
+                  86_400,
+              ),
+            ),
           )
         }
       }
@@ -1320,6 +1336,11 @@ async fn dispatch_api(
         ")",
       ) catch {
         _ => return ApiResult::new(500, json_error("save_account_failed"))
+      }
+      // C7：保存账号时同步按协议声明的能力矩阵落库。
+      let registry = @channel-gateway.AccountRegistry::new(app.db)
+      registry.save_capability(id, @channel-gateway.CapabilityMatrix::for_channel(protocol)) catch {
+        _ => ()
       }
       ApiResult::new(200, json_ok(Json::object({ "id": Json::string(id) })))
     }
@@ -1413,6 +1434,88 @@ async fn dispatch_api(
           }),
         ),
       )
+    }
+    "settings_get" => ApiResult::new(200, json_ok(load_system_settings(app.db).to_json()))
+    "settings_save" => {
+      let outcome = save_system_settings(app.db, body)
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "security_get" =>
+      ApiResult::new(200, json_ok(load_security_settings(app.db).to_json()))
+    "security_save" => {
+      let outcome = save_security_settings(app.db, body)
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "backups_list" => {
+      let items = list_backups(app.data_dir) catch { _ => [] }
+      ApiResult::new(200, json_ok(Json::array(items)))
+    }
+    "backups_create" => {
+      let outcome = create_backup(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "backups_restore" => {
+      let outcome = restore_backup(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "plugin_pages_list" => {
+      let pages = plugin_page_descriptors(app.data_dir) catch {
+        _ => []
+      }
+      ApiResult::new(200, json_ok(Json::array(pages)))
+    }
+    "attachments_upload" => {
+      let outcome = upload_attachment(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "attachments_read" => {
+      let outcome = read_attachment(app, query_param(path, "path")) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "memories_options" => ApiResult::new(
+      200,
+      json_ok(
+        Json::object({
+          "visibilities": Json::array([
+            Json::string("private"),
+            Json::string("group"),
+            Json::string("world"),
+            Json::string("console"),
+          ]),
+          "kinds": Json::array([
+            Json::string("fact"),
+            Json::string("preference"),
+            Json::string("event"),
+            Json::string("relationship"),
+            Json::string("profile"),
+          ]),
+          "scopes": Json::array([
+            Json::string("agent"),
+            Json::string("group"),
+            Json::string("world"),
+          ]),
+        }),
+      ),
+    )
+    "tasks_resume" => {
+      let outcome = resume_task(app, body) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
+    }
+    "tasks_artifacts" => {
+      let outcome = task_artifacts(app, query_param(path, "id")) catch {
+        _ => ActionOutcome::ActionErr("internal_error")
+      }
+      ApiResult::new(outcome.status(), outcome.to_json())
     }
     _ => ApiResult::new(404, json_error("not_found"))
   }

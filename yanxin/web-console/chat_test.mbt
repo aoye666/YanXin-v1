@@ -192,3 +192,76 @@ async test "chat：Authorization 头真的带上了 vault 里的 key" {
     _ => ()
   }
 }
+
+///|
+/// M2：对话结束后写回策略真正接入 send_message，事实可召回且 source_ref 可溯源。
+async test "M2：对话结束写回记忆，source_ref 指向真实会话" {
+  let path = "/tmp/yanxin-chat-m2-\{@env.now()}.db"
+  let _ = @fs.remove(path) catch { _ => () }
+  let db = @storage.Db::open(path) catch { _ => fail("打开数据库失败") }
+  @storage.migrate(db, [
+    @web-console.console_migration(),
+    @agent-engine.agent_engine_migration(),
+    @memory.memory_migration(),
+  ]) catch {
+    _ => fail("迁移失败")
+  }
+  let dir = @fs.tmpdir(prefix="yanxin-chat-m2-") catch {
+    _ => fail("建临时目录失败")
+  }
+  let agent = @agent-engine.Agent::create(db, dir, "a1", "研志") catch {
+    _ => fail("建 Agent 失败")
+  }
+  let port = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))
+  let listen = port.addr.port()
+  let config_text = "llm:\n" +
+    "  providers:\n" +
+    "    - name: fake\n" +
+    "      base_url: http://127.0.0.1:" +
+    listen.to_string() +
+    "/v1\n" +
+    "      key_ref: fake\n" +
+    "      models: [\"m1\"]\n" +
+    "  models:\n" +
+    "    default:\n" +
+    "      - provider: fake\n" +
+    "        model: m1\n"
+  @fs.write_file(dir + "/config.yml", @utf8.encode(config_text)) catch {
+    _ => fail("写配置失败")
+  }
+  let stored = @web-console.store_api_key(dir, "fake", "test-key") catch {
+    _ => false
+  }
+  assert_true(stored)
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => fake_chat_upstream(port))
+    @async.sleep(80)
+    let sent = @web-console.send_message(db, dir, "a1", "web", "记住我喜欢猫") catch {
+      @web-console.ChatError(message~) => fail("对话失败：" + message)
+      _ => fail("意外错误")
+    }
+    assert_eq(sent.content, "我在听")
+    let bucket = @memory.Bucket::get_or_create(
+      db,
+      agent.id(),
+      @memory.Scope::Agent,
+      agent.id(),
+    ) catch {
+      _ => fail("打开记忆桶失败")
+    }
+    let hits = @memory.recall(
+      db,
+      @memory.RecallRequest::new(bucket, @memory.RecallScene::Direct, "猫"),
+    ) catch {
+      _ => fail("召回失败")
+    }
+    assert_true(hits.length() > 0)
+    assert_true(hits[0].item.content().contains("猫"))
+    assert_true(hits[0].item.source_ref().contains(sent.session_id))
+    assert_eq(hits[0].item.source(), "conversation")
+  })
+  db.close()
+  @fs.rmdir(dir, recursive=true) catch {
+    _ => ()
+  }
+}

@@ -3,6 +3,7 @@ import {
   "aoye/yanxin/foundation/ipc",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
   "moonbitlang/async/socket",

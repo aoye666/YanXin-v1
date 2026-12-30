@@ -1,6 +1,14 @@
 import {
   "aoye/yanxin/plugin-system",
+  "aoye/yanzhi/sidecar",
   "moonbitlang/core/json",
 }
+
+import {
+  "aoye/yanzhi/testkit",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/env",
+} for "test"
 
 supported_targets = "+native"

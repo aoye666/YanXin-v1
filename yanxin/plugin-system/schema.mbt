@@ -42,3 +42,24 @@ pub fn plugin_storage_migration() -> @storage.Migration {
     ");",
   )
 }
+
+///|
+/// 增量迁移：P6 插件 configSchema 落库，供控制台配置表单直接读取。
+/// 空字符串视为无 schema，回退到 manifest 扫描结果。
+pub fn plugin_config_schema_migration() -> @storage.Migration {
+  @storage.Migration::new(
+    3,
+    "plugin_config_schema",
+    "ALTER TABLE plugins ADD COLUMN config_schema TEXT NOT NULL DEFAULT '{}';",
+  )
+}
+
+///|
+/// plugin-system 的全部迁移（供 cmd / 控制台 / 测试统一注册）。
+pub fn plugin_system_migrations() -> Array[@storage.Migration] {
+  [
+    plugin_system_migration(),
+    plugin_storage_migration(),
+    plugin_config_schema_migration(),
+  ]
+}

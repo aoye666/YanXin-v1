@@ -22,4 +22,16 @@ test "world manifest：通过 plugin-system 校验" {
   assert_true(text.contains("\"package\":\"yanzhi\""))
   // configSchema 不是空 properties（控制台能生成配置表单）
   assert_true(parsed.config_schema().contains("tickSeconds"))
+  // Y2：世界页 iframe 元数据（iframe + postMessage）
+  let pages = @sidecar.json_field(manifest, "consolePages")
+  match pages {
+    Array(items) => {
+      assert_eq(items.length(), 1)
+      assert_eq(@sidecar.json_string(items[0], "id"), "yanzhi.world.page")
+      assert_eq(@sidecar.json_string(items[0], "type"), "iframe")
+      assert_eq(@sidecar.json_string(items[0], "path"), "ui/world.html")
+      assert_true(@sidecar.json_bool(items[0], "postMessage"))
+    }
+    _ => fail("world manifest 缺少 consolePages 元数据")
+  }
 }

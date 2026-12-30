@@ -204,6 +204,15 @@ pub async fn send_message(
     _ => raise chat_error("agent_loop_failed")
   }
   let reply = replied
+  // M2：对话结束后把用户消息与回复交给写回策略（保守规则抽取 + 去重合并），
+  // source_ref 带真实 session_id，可溯源；写回失败不阻断对话。
+  write_back_turn_best_effort(
+    db,
+    agent.id(),
+    session.id(),
+    content,
+    reply.content(),
+  )
   publish_chat_event(
     data_dir,
     session.id(),
@@ -223,6 +232,35 @@ pub async fn send_message(
     output_tokens: reply.output_tokens(),
     tool_calls: reply.tool_calls(),
   }
+}
+
+///|
+/// 对话结束后的记忆写回（best-effort）：记忆表未迁移或写回失败都不影响回答。
+fn write_back_turn_best_effort(
+  db : @storage.Db,
+  agent_id : String,
+  session_id : String,
+  user_text : String,
+  assistant_text : String,
+) -> Unit {
+  let bucket = @memory.Bucket::get_or_create(
+    db,
+    agent_id,
+    @memory.Scope::Agent,
+    agent_id,
+  ) catch {
+    _ => return
+  }
+  let _ = @memory.write_back_turn(
+    db,
+    bucket,
+    "conversation",
+    @memory.Visibility::Private,
+    user_text,
+    assistant_text=assistant_text,
+    session_id=session_id,
+    retries=1,
+  )
 }
 
 ///|

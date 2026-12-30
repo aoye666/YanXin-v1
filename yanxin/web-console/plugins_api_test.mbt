@@ -9,6 +9,8 @@ async fn plugin_api_app(tag : String) -> (@web-console.ConsoleApp, String) {
   @storage.migrate(db, [
     @web-console.console_migration(),
     @plugin-system.plugin_system_migration(),
+    @plugin-system.plugin_storage_migration(),
+    @plugin-system.plugin_config_schema_migration(),
   ]) catch {
     _ => fail("迁移失败")
   }

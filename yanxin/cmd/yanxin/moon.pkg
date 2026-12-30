@@ -4,6 +4,7 @@ import {
   "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/config",
   "aoye/yanxin/foundation/ipc",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/platform",
   "aoye/yanxin/foundation/process",
   "aoye/yanxin/foundation/storage",

@@ -87,6 +87,8 @@ async fn command_console(args : Array[String]) -> Unit {
     @channel-gateway.channel_migration(),
     @scheduler.scheduler_migration(),
     @plugin-system.plugin_system_migration(),
+    @plugin-system.plugin_storage_migration(),
+    @plugin-system.plugin_config_schema_migration(),
     @memory.memory_migration(),
     @llm-gateway.usage_migration(),
   ]) catch {

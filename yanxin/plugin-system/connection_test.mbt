@@ -147,6 +147,7 @@ async fn connection_fixture(
   @storage.migrate(db, [
     @plugin-system.plugin_system_migration(),
     @plugin-system.plugin_storage_migration(),
+    @plugin-system.plugin_config_schema_migration(),
   ]) catch {
     _ => fail("迁移失败")
   }

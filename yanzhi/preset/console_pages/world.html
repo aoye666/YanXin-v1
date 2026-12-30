@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>研志 · 世界页</title>
+  <link rel="stylesheet" href="./console.css">
+</head>
+<body data-plugin="yanzhi.world" data-page="world">
+  <h1>世界</h1>
+  <p class="hint">只读展示地点、实体与最近事件；简单操作通过 postMessage 交核心治理。</p>
+  <p id="tick"></p>
+  <section id="places"></section>
+  <section id="entities"></section>
+  <section id="events"></section>
+  <form id="action-form">
+    <input id="action-input" type="text" placeholder="提交一个行动">
+    <button type="submit">行动</button>
+  </form>
+  <form id="say-form">
+    <input id="say-input" type="text" placeholder="在世界里发言">
+    <button type="submit">发言</button>
+  </form>
+  <script src="./world.js"></script>
+</body>
+</html>

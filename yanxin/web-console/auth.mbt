@@ -340,14 +340,20 @@ pub fn AuthStore::check_login_allowed(self : AuthStore, ip : String) -> Bool {
 }
 
 ///|
-pub fn AuthStore::record_login_failure(self : AuthStore, ip : String) -> Unit {
+/// 登录限流阈值可由安全设置覆盖（默认 5 次 / 10 分钟）。
+pub fn AuthStore::record_login_failure(
+  self : AuthStore,
+  ip : String,
+  max_failures~ : Int32 = 5,
+  lock_ms~ : UInt64 = 600_000UL,
+) -> Unit {
   let count = match self.login_failures.get(ip) {
     Some(value) => value + 1
     None => 1
   }
   self.login_failures[ip] = count
-  if count >= 5 {
-    self.login_locked_until[ip] = @env.now() + 10UL * 60UL * 1000UL
+  if count >= max_failures {
+    self.login_locked_until[ip] = @env.now() + lock_ms
     self.login_failures[ip] = 0
   }
 }

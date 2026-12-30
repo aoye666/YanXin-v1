@@ -5,6 +5,8 @@
 /// - `entry` 按平台声明可执行文件（第一版只发布 Linux x64，Q101）；
 /// - 权限最小化：世界事件写记忆桶（`memory.write`）、世界状态落插件存储
 ///   （`storage.write`）；没有声明 `message.send`，插件不直接发消息。
+/// - `consolePages` 声明世界页 iframe（Q100 双轨），页面文件由安装器写到
+///   `plugins/yanzhi.world/ui/world.html`，与 `preset` 的页面资源同源。
 pub fn build_manifest() -> Json {
   Json::object({
     "id": Json::string("yanzhi.world"),
@@ -21,6 +23,7 @@ pub fn build_manifest() -> Json {
       Json::string("event"),
       Json::string("ui"),
     ]),
+    "consolePages": Json::array([@preset.world_page_descriptor()]),
     "configSchema": Json::object({
       "type": Json::string("object"),
       "properties": Json::object({

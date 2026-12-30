@@ -16,6 +16,7 @@ pub fn channel_migration() -> @storage.Migration {
     "  key_ref TEXT NOT NULL DEFAULT '',\n" +
     "  agent TEXT NOT NULL,\n" +
     "  enabled INTEGER NOT NULL DEFAULT 1,\n" +
+    "  capability TEXT NOT NULL DEFAULT '',\n" +
     "  created_at INTEGER NOT NULL,\n" +
     "  updated_at INTEGER NOT NULL\n" +
     ");\n" +
@@ -40,4 +41,21 @@ pub fn channel_migration() -> @storage.Migration {
     "CREATE INDEX IF NOT EXISTS idx_group_members_group\n" +
     "  ON group_members(channel, group_id);",
   )
+}
+
+///|
+/// 增量迁移：C7 能力矩阵按账号落库。
+/// 空字符串表示「尚未写入」，读取时回退到协议默认矩阵，兼容存量账号。
+pub fn channel_capability_migration() -> @storage.Migration {
+  @storage.Migration::new(
+    2,
+    "channel_capability",
+    "ALTER TABLE channel_accounts ADD COLUMN capability TEXT NOT NULL DEFAULT '';",
+  )
+}
+
+///|
+/// channel-gateway 的全部迁移（供 cmd/yanxin 与控制台统一注册）。
+pub fn channel_migrations() -> Array[@storage.Migration] {
+  [channel_migration(), channel_capability_migration()]
 }

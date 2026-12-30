@@ -13,7 +13,7 @@ async fn command_app(tag : String) -> (@web-console.ConsoleApp, String) {
     @channel-gateway.channel_migration(),
     @llm-gateway.usage_migration(),
   ]) catch {
-    _ => fail("迁移失败")
+    @storage.SqliteError::SqliteError(message~) => fail("迁移失败：\{message}")
   }
   let dir = @fs.tmpdir(prefix="yanxin-cmd-dir-\{tag}-") catch {
     _ => fail("建临时目录失败")

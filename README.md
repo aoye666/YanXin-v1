@@ -106,7 +106,7 @@ $BIN console --data-dir /tmp/yanxin-demo --port 8787
 更新日志见 [CHANGELOG.md](CHANGELOG.md)。开发文档入口在 [开发说明/README.md](开发说明/README.md)：
 
 - [CAPABILITY-MAP.md](开发说明/CAPABILITY-MAP.md) — 12 个模块的职责、依赖与构建顺序
-- [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md) — 13 份 SPEC 的逐条对齐结果与剩余缺口
+- [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md) — 13 份 SPEC 的逐条对齐结果、Wave 1–4 进展与剩余缺口
 - `开发说明/SPEC-*.md` — 13 份模块规格与验收标准
 - [HANDOFF.md](开发说明/HANDOFF.md) — 交接记录与环境注意事项
 - [DECISION-PACK.md](开发说明/DECISION-PACK.md) — 早期方案与成本决策
@@ -115,7 +115,7 @@ $BIN console --data-dir /tmp/yanxin-demo --port 8787
 
 ## 当前状态
 
-`moon check` 0 errors，逐包串行全量测试 **498/498 通过**（`yanxin` 与 `yanzhi` 共 26 个测试包）。
+`moon check` 0 errors，逐包串行全量测试 **543/543 通过**（`yanxin` 与 `yanzhi` 共 26 个测试包）。
 与 13 份 SPEC 的对齐仍在推进，尚未完成的能力与真机验证项见 [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md)。
 
 ## 许可

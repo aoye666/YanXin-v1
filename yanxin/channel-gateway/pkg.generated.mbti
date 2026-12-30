@@ -6,17 +6,29 @@ import {
   "aoye/yanxin/foundation/ipc",
   "aoye/yanxin/foundation/storage",
   "moonbitlang/async",
+  "moonbitlang/async/aqueue",
+  "moonbitlang/async/websocket",
   "moonbitlang/core/json",
 }
 
 // Values
 pub const QQ_OFFICIAL_INTENTS : Int32 = 33554432
 
+pub fn adapter_for(String) -> &ChannelAdapter
+
+pub fn channel_capability_migration() -> @storage.Migration
+
 pub fn channel_error(String) -> ChannelError
 
 pub fn channel_migration() -> @storage.Migration
 
+pub fn channel_migrations() -> Array[@storage.Migration]
+
+pub fn downlink_kind(String) -> String
+
 pub fn encode_action_for(String, @json.Json) -> @json.Json raise ChannelError
+
+pub fn encode_for_protocol(String, BotAction) -> @json.Json raise ChannelError
 
 pub fn milky_encode_action(BotAction) -> @json.Json raise ChannelError
 
@@ -29,6 +41,10 @@ pub fn onebot11_encode_action(BotAction) -> @json.Json raise ChannelError
 pub fn onebot11_encode_segments(Array[MessageSegment]) -> Array[@json.Json]
 
 pub fn onebot11_parse_event(String, String) -> MessageEvent?
+
+pub fn parse_downlink(String, @json.Json) -> (String, BotAction)? raise ChannelError
+
+pub fn parse_for_protocol(String, String, String) -> MessageEvent?
 
 pub fn qqofficial_api_base(String) -> String
 
@@ -54,6 +70,8 @@ pub fn qqofficial_ready_session(String) -> String
 
 pub fn qqofficial_reply_body(String, String, Int32) -> String
 
+pub fn qqofficial_resume_payload(String, String, Int32) -> String
+
 pub fn qqofficial_token_url() -> String
 
 // Errors
@@ -65,11 +83,13 @@ pub(all) suberror ChannelError {
 pub struct AccountRegistry {
   db : @storage.Db
 }
+pub fn AccountRegistry::capability_of(Self, String) -> CapabilityMatrix? raise ChannelError
 pub fn AccountRegistry::delete(Self, String) -> Unit raise ChannelError
 pub fn AccountRegistry::get(Self, String) -> ChannelAccount? raise ChannelError
 pub fn AccountRegistry::list(Self) -> Array[ChannelAccount] raise ChannelError
 pub fn AccountRegistry::new(@storage.Db) -> Self
 pub fn AccountRegistry::save(Self, ChannelAccount) -> Unit raise ChannelError
+pub fn AccountRegistry::save_capability(Self, String, CapabilityMatrix) -> Unit raise ChannelError
 pub fn AccountRegistry::set_enabled(Self, String, Bool) -> Unit raise ChannelError
 
 pub struct AdapterRuntime {
@@ -111,11 +131,16 @@ pub struct CapabilityMatrix {
   group_admin : SupportLevel
 }
 pub fn CapabilityMatrix::for_channel(String) -> Self
+pub fn CapabilityMatrix::from_json(@json.Json) -> Self
 pub fn CapabilityMatrix::level_of(Self, String) -> SupportLevel
+pub fn CapabilityMatrix::merge(Self, Self) -> Self
 pub fn CapabilityMatrix::milky() -> Self
 pub fn CapabilityMatrix::new(text? : SupportLevel, image? : SupportLevel, voice? : SupportLevel, video? : SupportLevel, file? : SupportLevel, quote? : SupportLevel, at? : SupportLevel, face? : SupportLevel, recall? : SupportLevel, group_admin? : SupportLevel) -> Self
 pub fn CapabilityMatrix::onebot11() -> Self
 pub fn CapabilityMatrix::qq_official() -> Self
+pub fn CapabilityMatrix::summary(Self) -> @json.Json
+pub fn CapabilityMatrix::support_for_action(Self, BotAction) -> SupportLevel
+pub fn CapabilityMatrix::support_for_segments(Self, Array[MessageSegment]) -> SupportLevel
 pub fn CapabilityMatrix::to_json(Self) -> @json.Json
 
 pub struct ChannelAccount {
@@ -125,9 +150,10 @@ pub struct ChannelAccount {
   key_ref : String
   agent : String
   enabled : Bool
+  capability_json : String
 }
 pub fn ChannelAccount::capability(Self) -> CapabilityMatrix
-pub fn ChannelAccount::new(String, String, String, endpoint? : String, key_ref? : String, enabled? : Bool) -> Self
+pub fn ChannelAccount::new(String, String, String, endpoint? : String, key_ref? : String, enabled? : Bool, capability_json? : String) -> Self
 
 pub struct CoreBridge {
   client : @ipc.IpcClient
@@ -135,23 +161,39 @@ pub struct CoreBridge {
 }
 pub fn CoreBridge::close(Self) -> Unit
 pub async fn CoreBridge::connect(String) -> Self raise ChannelError
+pub async fn CoreBridge::next_action(Self, timeout_ms? : Int32) -> (String, @json.Json)?
 pub async fn CoreBridge::send_event(Self, MessageEvent) -> Unit raise ChannelError
+
+pub struct DownlinkAction {
+  account_id : String
+  action : BotAction
+  event : String
+}
+pub fn DownlinkAction::new(String, BotAction, event? : String) -> Self
 
 pub struct Gateway {
   accounts : Array[ChannelAccount]
   router : Router
   runtimes : Map[String, AdapterRuntime]
+  adapters : Map[String, &ChannelAdapter]
   sink : async (MessageEvent) -> Unit
   audit : @audit.AuditLog
+  writes : WriteQueue
+  bridge : CoreBridge?
+  registry : AccountRegistry?
+  token : String
   backoff_base_ms : Int32
   max_backoff_ms : Int32
   max_attempts : Int32
 }
 pub fn Gateway::attempts_of(Self, String) -> Int32
+pub fn Gateway::capability_of(Self, String) -> CapabilityMatrix?
+pub fn Gateway::enqueue_action(Self, String, BotAction, event? : String) -> Bool
 pub fn Gateway::last_error_of(Self, String) -> String
-pub fn Gateway::new(Array[ChannelAccount], Router, async (MessageEvent) -> Unit, audit~ : @audit.AuditLog, backoff_base_ms? : Int32, max_backoff_ms? : Int32, max_attempts? : Int32) -> Self
+pub fn Gateway::new(Array[ChannelAccount], Router, async (MessageEvent) -> Unit, audit~ : @audit.AuditLog, backoff_base_ms? : Int32, max_backoff_ms? : Int32, max_attempts? : Int32, bridge? : CoreBridge?, registry? : AccountRegistry?, adapters? : Map[String, &ChannelAdapter]?, token? : String) -> Self
 pub async fn Gateway::run(Self, @async.TaskGroup[Unit]) -> Unit
 pub fn Gateway::status_of(Self, String) -> String
+pub fn Gateway::write_stats(Self) -> @json.Json
 
 pub struct GroupAdminAction {
   action : String
@@ -268,9 +310,55 @@ pub(all) enum SupportLevel {
   Unsupported
 }
 pub fn SupportLevel::from_string(String) -> Self
+pub fn SupportLevel::merge(Self, Self) -> Self
 pub fn SupportLevel::to_string(Self) -> String
+
+pub struct WriteQueue {
+  queue : @aqueue.Queue[DownlinkAction]
+  capacity : Int32
+  mut enqueued : Int32
+  mut dispatched : Int32
+  mut failed : Int32
+}
+pub fn WriteQueue::close(Self) -> Unit
+pub fn WriteQueue::enqueue(Self, DownlinkAction) -> Bool
+pub fn WriteQueue::mark_dispatched(Self) -> Unit
+pub fn WriteQueue::mark_failed(Self) -> Unit
+pub fn WriteQueue::new(capacity? : Int32) -> Self
+pub fn WriteQueue::next(Self) -> DownlinkAction?
+pub fn WriteQueue::stats(Self) -> @json.Json
+pub async fn WriteQueue::take(Self) -> DownlinkAction
+
+pub struct WsChannelAdapter {
+  protocol : String
+  mut status : AdapterStatus
+  mut conn : @websocket.Conn?
+  mut seq : Int32?
+  mut session_id : String
+  mut hello_interval_ms : Int32
+  mut last_beat_ms : Double
+  mut last_error : String
+}
+pub fn WsChannelAdapter::new(String) -> Self
+pub impl ChannelAdapter for WsChannelAdapter
 
 // Type aliases
 pub type EventSink = async (MessageEvent) -> Unit
 
 // Traits
+pub(open) trait ChannelAdapter {
+  fn protocol_name(Self) -> String
+  fn capability(Self) -> CapabilityMatrix
+  fn connect_url(Self, ChannelAccount) -> String
+  fn parse_event(Self, String, String) -> MessageEvent?
+  fn encode_action(Self, BotAction) -> @json.Json raise ChannelError
+  fn heartbeat_interval_ms(Self) -> Int32
+  fn heartbeat_payload(Self, Int32?, String) -> String?
+  fn identify_payload(Self, String) -> String?
+  fn resume_payload(Self, String, String, Int32) -> String?
+  async fn start(Self, ChannelAccount, async (MessageEvent) -> Unit, @audit.AuditLog, String) -> Bool
+  async fn send(Self, BotAction) -> Unit raise ChannelError
+  fn stop(Self) -> Unit
+  fn status(Self) -> AdapterStatus
+  fn last_error(Self) -> String
+}

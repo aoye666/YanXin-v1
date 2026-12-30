@@ -1,4 +1,5 @@
 import {
+  "aoye/yanxin/foundation/log",
   "moonbitlang/async",
   "moonbitlang/async/process" @proc,
   "moonbitlang/core/encoding/utf8",

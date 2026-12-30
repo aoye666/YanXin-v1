@@ -3,6 +3,7 @@ import {
   "aoye/yanxin/memory",
   "aoye/yanxin/plugin-system",
   "aoye/yanzhi/sidecar",
+  "aoye/yanzhi/preset",
   "moonbitlang/async",
   "moonbitlang/core/env",
   "moonbitlang/core/json",

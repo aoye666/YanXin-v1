@@ -105,6 +105,22 @@ pub fn ConsecutiveFailures::reset(self : ConsecutiveFailures) -> ConsecutiveFail
 let live_plugins : Map[String, PluginProcess] = Map([])
 
 ///|
+/// 查询某个插件当前是否有运行中的进程（`event/dispatch` 订阅推送用）。
+pub fn live_plugin(id : String) -> PluginProcess? {
+  live_plugins.get(id)
+}
+
+///|
+/// 运行中插件进程的快照（浅拷贝，句柄共享），供事件广播等批量调用。
+pub fn live_plugins_snapshot() -> Map[String, PluginProcess] {
+  let copy : Map[String, PluginProcess] = Map([])
+  for id, proc in live_plugins {
+    copy[id] = proc
+  }
+  copy
+}
+
+///|
 /// 按插件 id 停止正在运行的进程：卸载 / 停止操作先调它，再删注册表与目录。
 ///
 /// 找不到运行中进程是正常情况（已停 / 只落库没启动过），不报错。

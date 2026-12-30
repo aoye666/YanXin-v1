@@ -170,8 +170,9 @@ pub fn register_plugin(
     capabilities.write_string(capability)
     first_cap = false
   }
+  let schema = manifest.config_schema()
   let sql = "INSERT OR REPLACE INTO plugins" +
-    " (id, version, api_version, status, entry, permissions, capabilities, dir, installed_at, updated_at, last_error)" +
+    " (id, version, api_version, status, entry, permissions, capabilities, dir, installed_at, updated_at, last_error, config_schema)" +
     " VALUES ('" +
     escape_sql(manifest.id()) +
     "', '" +
@@ -190,7 +191,9 @@ pub fn register_plugin(
     now.to_string() +
     ", " +
     now.to_string() +
-    ", '')"
+    ", '', '" +
+    escape_sql(if schema == "" { "{}" } else { schema }) +
+    "')"
   db.exec(sql) catch {
     @storage.SqliteError::SqliteError(message~) =>
       raise registry_error("注册插件失败：\{message}")
@@ -230,7 +233,7 @@ pub fn list_plugins(
   db : @storage.Db,
 ) -> Array[PluginRecord] raise RegistryError {
   let rows = db.query_rows(
-    "SELECT id, version, api_version, entry, permissions, capabilities, dir, status, installed_at, last_error" +
+    "SELECT id, version, api_version, entry, permissions, capabilities, dir, status, installed_at, last_error, config_schema" +
     " FROM plugins ORDER BY id ASC",
   ) catch {
     @storage.SqliteError::SqliteError(message~) =>
@@ -261,7 +264,7 @@ pub fn list_plugins(
       entry: row.get_text(3),
       permissions,
       capabilities,
-      config_schema: "{}",
+      config_schema: if row.is_null(10) { "{}" } else { row.get_text(10) },
       dir: row.get_text(6),
     }
     let status = PluginStatus::from_string(row.get_text(7)) catch {

@@ -1,6 +1,9 @@
 ///|
 /// 从 `config.yml` 的 `services` 列表读取子服务；缺失时返回空数组（主进程单独运行）。
-pub async fn load_services(config_path : String) -> Array[@process.ServiceSpec] {
+pub async fn load_services(
+  config_path : String,
+  data_dir~ : String = "",
+) -> Array[@process.ServiceSpec] {
   if !@fs.exists(config_path) {
     return []
   }
@@ -36,7 +39,14 @@ pub async fn load_services(config_path : String) -> Array[@process.ServiceSpec] 
             }
           _ => ()
         }
-        services.push(@process.ServiceSpec::new(name, cmd, args~))
+        // Boundaries：所有数据路径限制在主进程 --data-dir 内。
+        // 配置里的 args 若已显式给 --data-dir 则不覆盖；否则由主进程注入。
+        let final_args = args
+        if data_dir != "" && !args.contains("--data-dir") {
+          final_args.push("--data-dir")
+          final_args.push(data_dir)
+        }
+        services.push(@process.ServiceSpec::new(name, cmd, args=final_args))
       }
     _ => ()
   }

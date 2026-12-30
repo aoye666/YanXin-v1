@@ -2,23 +2,58 @@
 package "aoye/yanzhi/companion"
 
 import {
+  "aoye/yanzhi/sidecar",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const DIARY_KIND : String = "diary"
+
+pub const DIARY_SCOPE : String = "agent"
+
+pub const DIARY_SOURCE : String = "companion-plugin"
+
+pub const DIARY_VISIBILITY : String = "private"
+
 pub fn build_diary(String, Array[String]) -> String
 
 pub fn build_manifest() -> @json.Json
+
+pub fn extract_from_messages(Array[String]) -> Relationship
+
+pub fn extract_relationship(String) -> Relationship
 
 pub async fn load_emotion(String) -> Result[Emotion, String]
 
 pub fn merge(Relationship, Relationship) -> Relationship
 
+pub fn proactive_approved(@json.Json) -> Bool
+
+pub async fn run_plugin(String) -> Unit
+
 pub async fn save_emotion(String, Emotion) -> Result[Unit, String]
+
+pub async fn save_relationship(&@sidecar.Host, Relationship) -> Bool noraise
+
+pub async fn submit_proactive(&@sidecar.Host, String, String, String, ProactiveRequest) -> Result[@json.Json, String] noraise
+
+pub async fn write_diary(&@sidecar.Host, String, Array[String]) -> Bool noraise
+
+pub async fn write_diary_entry(&@sidecar.Host, String, String) -> Bool noraise
 
 // Errors
 
 // Types and methods
+pub struct CompanionPlugin {
+  emotion : Emotion
+  mut relationship : Relationship
+  mut host : &@sidecar.Host?
+  mut proactive_enabled : Bool
+  mut initialized : Bool
+}
+pub fn CompanionPlugin::new() -> Self
+pub impl @sidecar.Plugin for CompanionPlugin
+
 pub struct Emotion {
   mut mood : Int32
   mut energy : Int32
@@ -35,6 +70,7 @@ pub struct ProactiveRequest {
   quiet_hours : Bool
 }
 pub fn ProactiveRequest::new(String, urgency? : Int32, quiet_hours? : Bool) -> Self
+pub fn ProactiveRequest::to_host_params(Self, String, String, String) -> @json.Json
 pub fn ProactiveRequest::to_json(Self) -> @json.Json
 
 pub struct Relationship {
@@ -42,6 +78,7 @@ pub struct Relationship {
   preferences : Array[String]
   important_dates : Array[String]
 }
+pub fn Relationship::from_json(@json.Json) -> Self
 pub fn Relationship::new(nickname? : String, preferences? : Array[String], important_dates? : Array[String]) -> Self
 pub fn Relationship::to_json(Self) -> @json.Json
 

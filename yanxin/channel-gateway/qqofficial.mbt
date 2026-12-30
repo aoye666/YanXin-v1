@@ -11,8 +11,8 @@ fn absolute_media_url(url : String) -> String {
 }
 
 ///|
-/// 取 QQ 官方消息的图片附件 → MessageSegment。
-fn image_segments(d : Json) -> Array[MessageSegment] {
+/// 取 QQ 官方消息附件（图片 → Image，其它 → File，C10）。
+fn attachment_segments(d : Json) -> Array[MessageSegment] {
   let out : Array[MessageSegment] = []
   match d {
     Object(map) =>
@@ -20,10 +20,20 @@ fn image_segments(d : Json) -> Array[MessageSegment] {
         Some(Array(items)) =>
           for item in items {
             let content_type = json_string(item, "content_type")
-            if content_type.contains("image/") {
-              let url = absolute_media_url(json_string(item, "url"))
-              if url != "" {
+            let url = absolute_media_url(json_string(item, "url"))
+            if url != "" {
+              if content_type.contains("image/") {
                 out.push(Image(url, url))
+              } else {
+                let filename = match item {
+                  Object(fields) =>
+                    match fields.get("filename") {
+                      Some(String(name)) => name
+                      _ => "attachment"
+                    }
+                  _ => "attachment"
+                }
+                out.push(File(filename, url))
               }
             }
           }
@@ -41,8 +51,8 @@ fn message_segments(content : String, d : Json) -> Array[MessageSegment] {
   if content != "" {
     segments.push(Text(content))
   }
-  for image in image_segments(d) {
-    segments.push(image)
+  for attachment in attachment_segments(d) {
+    segments.push(attachment)
   }
   if segments.length() == 0 {
     segments.push(Text(""))

@@ -9,6 +9,7 @@ import {
   "moonbitlang/async/aqueue",
   "moonbitlang/async/process",
   "moonbitlang/core/json",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -30,6 +31,10 @@ pub fn check_host_permission(Manifest, String) -> Unit raise PermissionError
 
 pub fn check_rpc_permission(Manifest, String) -> Unit raise PermissionError
 
+pub fn config_schema_fields(Manifest) -> Array[ConfigField] raise ConfigError
+
+pub fn config_schema_form_json(Manifest) -> @json.Json raise ConfigError
+
 pub fn current_platform() -> String
 
 pub fn dangerous_of(Manifest) -> Array[String]
@@ -37,6 +42,8 @@ pub fn dangerous_of(Manifest) -> Array[String]
 pub async fn default_drain(PluginProcess, drain_ms? : Int32) -> Unit
 
 pub async fn dispatch_event(PluginProcess, String, @json.Json) -> Unit raise PluginProcessError
+
+pub async fn dispatch_event_to(EventBus, Map[String, PluginProcess], String, @json.Json, logger? : @log.Logger?) -> EventDispatchReport
 
 pub async fn drain_and_stop(PluginProcess?, drain_ms? : Int32, drain? : (async (PluginProcess) -> Unit)?) -> Unit noraise
 
@@ -54,9 +61,17 @@ pub async fn list_plugin_tools(PluginProcess) -> Array[PluginToolInfo] raise Plu
 
 pub fn list_plugins(@storage.Db) -> Array[PluginRecord] raise RegistryError
 
+pub fn live_plugin(String) -> PluginProcess?
+
+pub fn live_plugins_snapshot() -> Map[String, PluginProcess]
+
+pub fn parse_config_schema(Manifest) -> @json.Json raise ConfigError
+
 pub fn parse_manifest(String, String) -> Manifest raise ManifestError
 
 pub fn parse_plugin_tools(@json.Json) -> Array[PluginToolInfo]
+
+pub fn plugin_config_schema_migration() -> @storage.Migration
 
 pub fn plugin_storage_get(@storage.Db, String, String) -> @json.Json? raise HostError
 
@@ -65,6 +80,10 @@ pub fn plugin_storage_migration() -> @storage.Migration
 pub fn plugin_storage_set(@storage.Db, String, String, @json.Json) -> Unit raise HostError
 
 pub fn plugin_system_migration() -> @storage.Migration
+
+pub fn plugin_system_migrations() -> Array[@storage.Migration]
+
+pub async fn publish_event(EventBus, String, @json.Json, logger? : @log.Logger?) -> EventDispatchReport
 
 pub fn register_plugin(@storage.Db, Manifest) -> Unit raise RegistryError
 
@@ -78,6 +97,8 @@ pub async fn scan_plugins(String) -> ScanResult raise RegistryError
 
 pub fn set_plugin_status(@storage.Db, String, PluginStatus, last_error? : String) -> Unit raise RegistryError
 
+pub fn socket_path_arg() -> String?
+
 pub async fn spawn_plugin(@async.TaskGroup[Unit], Manifest, String, services? : HostServices?) -> PluginProcess raise PluginProcessError
 
 pub async fn start_plugin(PluginProcess) -> Unit raise PluginProcessError
@@ -90,7 +111,13 @@ pub async fn supervise_plugin(@async.TaskGroup[Unit], @storage.Db, Manifest, Str
 
 pub async fn uninstall_plugin(@storage.Db, String) -> Unit raise RegistryError
 
+pub fn validate_plugin_config(Manifest, @json.Json) -> Unit raise ConfigError
+
 // Errors
+pub(all) suberror ConfigError {
+  ConfigError(message~ : String)
+}
+
 pub(all) suberror HostError {
   HostError(message~ : String)
 }
@@ -112,11 +139,32 @@ pub(all) suberror RegistryError {
   RegistryError(message~ : String)
 }
 
+pub(all) suberror SdkError {
+  SdkError(message~ : String)
+}
+
 pub(all) suberror SupervisorError {
   SupervisorError(message~ : String)
 }
 
 // Types and methods
+pub struct ConfigField {
+  key : String
+  label : String
+  field_type : String
+  required : Bool
+  default_value : @json.Json?
+  description : String
+  enum_values : Array[String]
+}
+pub fn ConfigField::default_value(Self) -> @json.Json?
+pub fn ConfigField::description(Self) -> String
+pub fn ConfigField::enum_values(Self) -> Array[String]
+pub fn ConfigField::field_type(Self) -> String
+pub fn ConfigField::key(Self) -> String
+pub fn ConfigField::label(Self) -> String
+pub fn ConfigField::required(Self) -> Bool
+
 pub struct ConsecutiveFailures {
   count : Int32
   threshold : Int32
@@ -126,6 +174,24 @@ pub fn ConsecutiveFailures::new(threshold? : Int32) -> Self
 pub fn ConsecutiveFailures::record_failure(Self) -> (Self, Bool)
 pub fn ConsecutiveFailures::reset(Self) -> Self
 pub fn ConsecutiveFailures::threshold(Self) -> Int32
+
+pub struct EventBus {
+  subscribers : Map[String, Array[String]]
+}
+pub fn EventBus::count(Self) -> Int32
+pub fn EventBus::new() -> Self
+pub fn EventBus::subscribe(Self, Manifest, String) -> Unit raise PermissionError
+pub fn EventBus::subscribe_many(Self, Manifest, Array[String]) -> Unit raise PermissionError
+pub fn EventBus::subscribers(Self, String) -> Array[String]
+pub fn EventBus::unsubscribe(Self, String, String) -> Unit
+pub fn EventBus::unsubscribe_plugin(Self, String) -> Unit
+
+pub struct EventDispatchReport {
+  delivered : Array[String]
+  failed : Array[(String, String)]
+}
+pub fn EventDispatchReport::delivered(Self) -> Array[String]
+pub fn EventDispatchReport::failed(Self) -> Array[(String, String)]
 
 pub(all) enum HostReply {
   Result(@json.Json)
@@ -191,6 +257,7 @@ pub struct PluginProcess {
   mut tools : Array[PluginToolInfo]
 }
 pub async fn PluginProcess::call(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise PluginProcessError
+pub fn PluginProcess::is_closed(Self) -> Bool
 pub fn PluginProcess::is_running(Self) -> Bool
 pub fn PluginProcess::manifest(Self) -> Manifest
 pub fn PluginProcess::set_tools(Self, Array[PluginToolInfo]) -> Unit
@@ -209,6 +276,31 @@ pub fn PluginRecord::installed_at(Self) -> UInt64
 pub fn PluginRecord::last_error(Self) -> String
 pub fn PluginRecord::manifest(Self) -> Manifest
 pub fn PluginRecord::status(Self) -> PluginStatus
+
+pub struct PluginSdk {
+  write_lock : @async.Mutex
+  pending : Map[Int32, @aqueue.Queue[SdkRpcOutcome]]
+  tools : Map[String, (SdkToolSpec, async (String, @json.Json) -> @json.Json)]
+  events : Map[String, Array[async (String, @json.Json) -> Unit]]
+  state : @ref.Ref[SdkState]
+}
+pub fn PluginSdk::close(Self) -> Unit
+pub fn PluginSdk::config(Self) -> @json.Json
+pub async fn PluginSdk::host_call(Self, String, @json.Json, timeout_ms? : Int32) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_log(Self, String, String) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_memory_recall(Self, @json.Json) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_memory_write(Self, @json.Json) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_message_send(Self, String, String, String, reason? : String, urgency? : String) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_storage_get(Self, String) -> @json.Json raise SdkError
+pub async fn PluginSdk::host_storage_set(Self, String, @json.Json) -> @json.Json raise SdkError
+pub fn PluginSdk::is_closed(Self) -> Bool
+pub fn PluginSdk::is_started(Self) -> Bool
+pub fn PluginSdk::is_stopped(Self) -> Bool
+pub fn PluginSdk::new() -> Self
+pub fn PluginSdk::register_event(Self, String, async (String, @json.Json) -> Unit) -> Unit
+pub fn PluginSdk::register_tool(Self, SdkToolSpec, async (String, @json.Json) -> @json.Json) -> Unit
+pub async fn PluginSdk::serve(Self, String) -> Unit raise SdkError
+pub fn PluginSdk::tool_list_json(Self) -> Array[@json.Json]
 
 pub(all) enum PluginStatus {
   Inactive
@@ -256,9 +348,29 @@ pub struct ScanResult {
 pub fn ScanResult::errors(Self) -> Array[(String, String)]
 pub fn ScanResult::manifests(Self) -> Array[Manifest]
 
+pub(all) enum SdkRpcOutcome {
+  SdkResult(@json.Json)
+  SdkError(String)
+  SdkClosed
+}
+
+type SdkState
+
+pub struct SdkToolSpec {
+  name : String
+  description : String
+  risk : String
+  parameters : String
+}
+pub fn SdkToolSpec::new(String, String, risk? : String, parameters? : String) -> Self
+
 // Type aliases
 pub type DrainHook = async (PluginProcess) -> Unit
 
 pub type HostMemoryBackend = async (String, @json.Json) -> HostReply
+
+pub type SdkEventHandler = async (String, @json.Json) -> Unit
+
+pub type SdkToolHandler = async (String, @json.Json) -> @json.Json
 
 // Traits

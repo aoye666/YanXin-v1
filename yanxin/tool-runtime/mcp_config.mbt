@@ -1,9 +1,10 @@
 ///|
 /// MCP Server 配置：一条记录对应 `config.yml` 的 `mcp.servers[i]`。
 ///
-/// 两种传输：
+/// 三种传输（与 SPEC-tool-runtime.md 对齐）：
 /// - `stdio`：`command` + `args`，spawn 子进程；
-/// - `http`：`url`（Streamable HTTP），可选自定义 `headers`。
+/// - `sse`：`url`（旧版 SSE 传输，先 GET 建立事件流，再 POST 到 `endpoint` 事件给的地址）；
+/// - `http`：`url`（Streamable HTTP），可选自定义 `headers`（也是只给 `url` 时的默认值）。
 pub(all) struct McpServerConfig {
   name : String
   transport : String

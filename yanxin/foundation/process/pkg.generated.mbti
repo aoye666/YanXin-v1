@@ -1,6 +1,10 @@
 // Generated file, DON'T EDIT IT
 package "aoye/yanxin/foundation/process"
 
+import {
+  "aoye/yanxin/foundation/log",
+}
+
 // Values
 
 // Errors
@@ -32,6 +36,7 @@ pub struct ServiceSpec {
   ready_delay_ms : Int32
   max_backoff_ms : Int32
 }
+pub fn ServiceSpec::args(Self) -> Array[String]
 pub fn ServiceSpec::new(String, String, args? : Array[String], env? : Map[String, String], restart_delay_ms? : Int32, ready_delay_ms? : Int32, max_backoff_ms? : Int32) -> Self
 
 pub struct Supervisor {
@@ -39,9 +44,10 @@ pub struct Supervisor {
   restarts : Map[String, Int32]
   last_exit : Map[String, Int32]
   status : Map[String, String]
+  logger : @log.Logger?
 }
 pub fn Supervisor::last_exit_code(Self, String) -> Int32?
-pub fn Supervisor::new(Array[ServiceSpec]) -> Self
+pub fn Supervisor::new(Array[ServiceSpec], logger? : @log.Logger?) -> Self
 pub fn Supervisor::restart_count(Self, String) -> Int32
 pub async fn Supervisor::run(Self) -> Unit
 pub fn Supervisor::status_of(Self, String) -> String

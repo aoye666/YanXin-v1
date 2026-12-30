@@ -218,7 +218,7 @@ async fn command_serve(args : Array[String]) -> Unit {
       @env.exit(1)
     }
   }
-  let services = load_services(dirs.config_file) catch {
+  let services = load_services(dirs.config_file, data_dir=dirs.root) catch {
     error => {
       println("读取服务配置失败：\{error}")
       @env.exit(1)
@@ -239,7 +239,9 @@ async fn command_serve(args : Array[String]) -> Unit {
   defer println(
     Json::object({ "event": Json::string("serve_stop") }).stringify(),
   )
-  let supervisor = @process.Supervisor::new(services)
+  let sink = @log.FileSink::new(dirs.logs_dir, "serve")
+  let logger = @log.Logger::new("yanxin", sink=@log.File(sink))
+  let supervisor = @process.Supervisor::new(services, logger=Some(logger))
   supervisor.run()
 }
 

@@ -3,7 +3,7 @@ async fn temp_db(name : String) -> @storage.Db {
   let path = "/tmp/yanxin-plugin-\{name}-\{@env.now().to_string()}.db"
   let _ = @fs.remove(path) catch { _ => () }
   let db = @storage.Db::open(path) catch { _ => fail("打开数据库失败") }
-  @storage.migrate(db, [@plugin-system.plugin_system_migration()]) catch {
+  @storage.migrate(db, @plugin-system.plugin_system_migrations()) catch {
     _ => fail("迁移失败")
   }
   db
@@ -93,4 +93,33 @@ async test "扫描：目录不存在返回空" {
   }
   assert_eq(result.manifests().length(), 0)
   assert_eq(result.errors().length(), 0)
+}
+
+///|
+/// P6：configSchema 随插件注册落库，list_plugins 能直接给控制台表单消费。
+async test "P6：configSchema 落库并读回" {
+  let db = temp_db("schema")
+  let schema = "{\"type\":\"object\",\"properties\":{\"token\":{\"type\":\"string\",\"title\":\"令牌\"}},\"required\":[\"token\"]}"
+  let manifest = @plugin-system.parse_manifest(
+    "{\"id\":\"yanxin.schema\",\"version\":\"0.1.0\",\"apiVersion\":\"1\",\"type\":\"native\"," +
+    "\"entry\":{\"linux-x64\":\"entry.sh\"},\"configSchema\":" +
+    schema +
+    "}",
+    "/tmp/yanxin-schema",
+  ) catch {
+    _ => fail("解析 manifest 失败")
+  }
+  @plugin-system.register_plugin(db, manifest) catch {
+    _ => fail("注册失败")
+  }
+  let rows = @plugin-system.list_plugins(db) catch { _ => [] }
+  assert_eq(rows.length(), 1)
+  assert_eq(rows[0].manifest().config_schema(), schema)
+  let fields = @plugin-system.config_schema_fields(rows[0].manifest()) catch {
+    _ => fail("表单字段展开失败")
+  }
+  assert_eq(fields.length(), 1)
+  assert_eq(fields[0].key(), "token")
+  assert_true(fields[0].required())
+  db.close()
 }

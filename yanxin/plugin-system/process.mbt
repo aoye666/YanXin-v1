@@ -145,6 +145,12 @@ pub async fn PluginProcess::stop(self : PluginProcess) -> Unit {
 }
 
 ///|
+/// 连接是否已关闭（停止 / 崩溃 / 重载 drain 后为 true）。
+pub fn PluginProcess::is_closed(self : PluginProcess) -> Bool {
+  self.conn.is_closed()
+}
+
+///|
 /// 非阻塞查询插件是否还活着。
 pub fn PluginProcess::is_running(self : PluginProcess) -> Bool {
   let outcome = self.child.try_wait() catch { _ => Some(-1) }

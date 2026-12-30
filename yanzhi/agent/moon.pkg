@@ -7,6 +7,7 @@ import {
   "aoye/yanzhi/group",
   "aoye/yanzhi/media",
   "aoye/yanzhi/preset",
+  "aoye/yanzhi/sidecar",
   "aoye/yanzhi/world",
   "moonbitlang/async",
   "moonbitlang/async/fs",

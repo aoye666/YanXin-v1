@@ -107,3 +107,20 @@ async test "services_report：逐项 binary_found，运行态来自 /proc" {
   assert_true(text.contains("\"running_source\":"))
   @fs.rmdir(root, recursive=true)
 }
+
+///|
+/// Boundaries：所有数据路径限制在主进程 --data-dir 内，配置里写死路径也不会带出去。
+async test "load_services：注入主进程 --data-dir 且不覆盖显式配置" {
+  let root = @fs.tmpdir(prefix="yanxin-ops2-datadir-")
+  let config = root + "/config.yml"
+  @fs.write_file(
+    config,
+    "services:\n  - name: injected\n    cmd: /bin/sh\n    args: [\"-c\", \"true\"]\n" +
+    "  - name: explicit\n    cmd: /bin/sh\n    args: [\"--data-dir\", \"/tmp/custom\"]\n",
+  )
+  let specs = load_services(config, data_dir="/tmp/main-data")
+  assert_eq(specs.length(), 2)
+  assert_eq(specs[0].args(), ["-c", "true", "--data-dir", "/tmp/main-data"])
+  assert_eq(specs[1].args(), ["--data-dir", "/tmp/custom"])
+  @fs.rmdir(root, recursive=true)
+}

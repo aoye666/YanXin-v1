@@ -6,11 +6,31 @@ import {
 }
 
 // Values
+pub const PRESET_VERSION : String = "0.1.0"
+
+pub fn build_bundle() -> @json.Json
+
 pub fn build_manifest() -> @json.Json
+
+pub fn channel_adapters() -> Array[@json.Json]
+
+pub fn channel_seed_yaml() -> String
+
+pub fn console_pages() -> Array[(String, String)]
+
+pub fn console_pages_manifest() -> Array[@json.Json]
+
+pub fn default_world_template() -> @json.Json
+
+pub fn official_plugins() -> Array[String]
 
 pub fn persona_skeleton() -> Array[(String, String)]
 
+pub fn preset_modes() -> Array[String]
+
 pub fn should_destroy_boot(Bool) -> Bool
+
+pub fn world_page_descriptor() -> @json.Json
 
 // Errors
 

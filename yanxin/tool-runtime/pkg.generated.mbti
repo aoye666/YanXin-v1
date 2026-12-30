@@ -2,17 +2,21 @@
 package "aoye/yanxin/tool-runtime"
 
 import {
+  "aoye/yanxin/agent-engine",
   "aoye/yanxin/foundation/audit",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/memory",
   "aoye/yanxin/plugin-system",
   "aoye/yanxin/scheduler",
   "moonbitlang/async",
+  "moonbitlang/async/http",
   "moonbitlang/core/json",
 }
 
 // Values
 pub const DEFAULT_MAX_RESULT_CHARS : Int32 = 32_000
+
+pub const DEFAULT_MAX_RESULT_TOKENS : Int32 = 8_000
 
 pub const DEFAULT_TOOL_TIMEOUT_MS : Int32 = 30_000
 
@@ -24,11 +28,17 @@ pub fn arg_timeout_ms(@json.Json) -> Int32
 
 pub fn audit_sink(@audit.AuditLog) -> async (@json.Json) -> Unit
 
+pub fn chars_to_tokens(Int32) -> Int32
+
+pub fn engine_risk(Risk) -> @agent-engine.Risk
+
 pub fn err_result(String) -> @json.Json
 
-pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, timeout_ms? : Int32, audit? : async (@json.Json) -> Unit) -> @json.Json raise ToolError
+pub async fn execute(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, max_result_chars? : Int32, max_result_tokens? : Int32, timeout_ms? : Int32, audit? : async (@json.Json) -> Unit, gate? : @agent-engine.ApprovalGate, workspace? : String) -> @json.Json raise ToolError
 
-pub async fn execute_audited(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, @audit.AuditLog, max_result_chars? : Int32, timeout_ms? : Int32) -> @json.Json raise ToolError
+pub async fn execute_audited(ToolRegistry, String, @json.Json, (String, Risk) -> Bool, @audit.AuditLog, max_result_chars? : Int32, max_result_tokens? : Int32, timeout_ms? : Int32) -> @json.Json raise ToolError
+
+pub async fn execute_gated(ToolRegistry, @agent-engine.ApprovalGate, String, @json.Json, String, max_result_tokens? : Int32, timeout_ms? : Int32, audit? : async (@json.Json) -> Unit) -> @json.Json raise ToolError
 
 pub fn mcp_server_to_json(McpServerConfig) -> @json.Json
 
@@ -38,13 +48,19 @@ pub fn ok_result(@json.Json) -> @json.Json
 
 pub fn parse_mcp_servers(@json.Json) -> Array[McpServerConfig]
 
+pub fn plugin_tool_specs(@plugin-system.PluginProcess) -> Array[PluginToolSpec]
+
 pub fn register_fs_tools(ToolRegistry, Sandbox) -> Unit
 
 pub fn register_http_tools(ToolRegistry) -> Unit
 
+pub async fn register_mcp_sse_tools(ToolRegistry, McpSseClient, String, risk? : Risk) -> Int32 raise McpError
+
 pub async fn register_mcp_tools(ToolRegistry, McpClient, String, risk? : Risk) -> Int32 raise McpError
 
 pub fn register_memory_tools(ToolRegistry, @storage.Db, @memory.Bucket, @memory.RecallScene) -> Unit
+
+pub fn register_plugin_process(ToolRegistry, @plugin-system.PluginProcess) -> Int32
 
 pub fn register_plugin_tool(ToolRegistry, @plugin-system.PluginProcess, String, PluginToolSpec) -> Unit
 
@@ -56,7 +72,15 @@ pub fn register_shell_tools(ToolRegistry, Sandbox) -> Unit
 
 pub fn register_terminal_tools(ToolRegistry, TerminalManager) -> Unit
 
+pub fn resolve_sse_endpoint(String, String) -> String
+
+pub fn risk_of_plugin_risk(String) -> Risk
+
+pub async fn sandbox_check_args(Sandbox, @json.Json) -> Unit raise SandboxError
+
 pub fn truncate_json(@json.Json, Int32) -> @json.Json
+
+pub fn unregister_plugin_tool_names(ToolRegistry, String, Array[PluginToolSpec]) -> Unit
 
 // Errors
 pub(all) suberror McpError {
@@ -107,6 +131,23 @@ pub(all) struct McpServerConfig {
   enabled : Bool
   risk : String
 }
+
+pub struct McpSseClient {
+  sse_url : String
+  post_url : String
+  headers : Array[(String, String)]
+  stream : @http.Client
+  mut next_id : Int32
+  mut closed : Bool
+  events : Array[(String, @json.Json)]
+}
+pub async fn McpSseClient::call_tool(Self, String, @json.Json) -> @json.Json raise McpError
+pub fn McpSseClient::close(Self) -> Unit
+pub async fn McpSseClient::connect(String, headers? : Array[(String, String)]) -> Self raise McpError
+pub fn McpSseClient::endpoint(Self) -> String
+pub fn McpSseClient::events(Self) -> Array[(String, @json.Json)]
+pub async fn McpSseClient::initialize(Self) -> @json.Json raise McpError
+pub async fn McpSseClient::list_tools(Self) -> Array[@json.Json] raise McpError
 
 pub struct PluginToolSpec {
   name : String

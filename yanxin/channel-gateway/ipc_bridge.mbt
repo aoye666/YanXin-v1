@@ -24,6 +24,27 @@ pub fn CoreBridge::close(self : CoreBridge) -> Unit {
 }
 
 ///|
+/// 读取 core 下发的一条 `action/*` 事件（C2）；超时返回 None。
+/// 非动作事件跳过，IPC 断开时返回 None 让上层退避重连。
+pub async fn CoreBridge::next_action(
+  self : CoreBridge,
+  timeout_ms~ : Int32 = 500,
+) -> (String, Json)? {
+  let event = self.client.next_event(timeout_ms=timeout_ms) catch {
+    _ => return None
+  }
+  match event {
+    Some((name, data)) =>
+      if name.has_prefix("action/") {
+        Some((name, data))
+      } else {
+        None
+      }
+    None => None
+  }
+}
+
+///|
 pub async fn CoreBridge::send_event(
   self : CoreBridge,
   event : MessageEvent,

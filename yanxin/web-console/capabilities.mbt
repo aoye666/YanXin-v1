@@ -175,7 +175,7 @@ pub async fn build_builtin_tools(
     }
   }
   for tool in registry.list() {
-    let registered = registered_of_tool(registry, tool)
+    let registered = registered_of_tool(registry, tool, app.data_dir)
     tools[registered.name()] = registered
   }
   tools
@@ -191,12 +191,28 @@ pub async fn build_builtin_tools(
 fn registered_of_tool(
   registry : @tool-runtime.ToolRegistry,
   tool : @tool-runtime.Tool,
+  data_dir : String,
 ) -> @agent-engine.RegisteredTool {
   let name = tool.name()
   let description = tool.description()
   let handler : @agent-engine.ToolHandler = async fn(args) {
     let approve : @tool-runtime.Approver = fn(_name, _risk) { true }
-    @tool-runtime.execute(registry, name, args, approve, timeout_ms=30_000) catch {
+    // T3：每次工具执行（含 Read / 失败 / 超时）经统一入口写审计，
+    // 与 agent-engine 的 Write/Dangerous 审批审计互补，只记元数据不记正文。
+    let audit = @audit.AuditLog::new(data_dir + "/audit.jsonl")
+    let sink : @tool-runtime.AuditSink = async fn(event) {
+      audit.append(event) catch {
+        _ => ()
+      }
+    }
+    @tool-runtime.execute(
+      registry,
+      name,
+      args,
+      approve,
+      timeout_ms=30_000,
+      audit=sink,
+    ) catch {
       @tool-runtime.ToolError::ToolError(message~) =>
         Json::object({
           "ok": Json::boolean(false),

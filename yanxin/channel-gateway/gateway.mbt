@@ -34,13 +34,19 @@ pub struct AdapterRuntime {
 pub type EventSink = async (MessageEvent) -> Unit
 
 ///|
-/// 网关：多账号连接管理 + 重连退避。
+/// 网关：多账号连接管理 + 重连退避 + 动作下行分派（C1/C2/C3/C7/C8）。
 pub struct Gateway {
   accounts : Array[ChannelAccount]
   router : Router
   runtimes : Map[String, AdapterRuntime]
+  adapters : Map[String, &ChannelAdapter]
   sink : EventSink
   audit : @audit.AuditLog
+  writes : WriteQueue
+  bridge : CoreBridge?
+  registry : AccountRegistry?
+  /// 运行时注入的鉴权 token（来自 vault，不写进账号配置），供 op 2 / op 6 使用。
+  token : String
   backoff_base_ms : Int32
   max_backoff_ms : Int32
   max_attempts : Int32
@@ -54,9 +60,24 @@ pub fn Gateway::new(
   audit~ : @audit.AuditLog,
   backoff_base_ms~ : Int32 = 1000,
   max_backoff_ms~ : Int32 = 60_000,
-  max_attempts~ : Int32 = 0,
+  /// C8：连续失败 3 次才标记 degraded；0 表示不限次。
+  max_attempts~ : Int32 = 3,
+  bridge~ : CoreBridge? = None,
+  registry~ : AccountRegistry? = None,
+  adapters~ : Map[String, &ChannelAdapter]? = None,
+  token~ : String = "",
 ) -> Gateway {
   let runtimes : Map[String, AdapterRuntime] = Map([])
+  let adapters : Map[String, &ChannelAdapter] = match adapters {
+    Some(custom) => custom
+    None => {
+      let built : Map[String, &ChannelAdapter] = Map([])
+      for account in accounts {
+        built[account.id] = adapter_for(account.protocol)
+      }
+      built
+    }
+  }
   for account in accounts {
     runtimes[account.id] = {
       account_id: account.id,
@@ -70,8 +91,13 @@ pub fn Gateway::new(
     accounts,
     router,
     runtimes,
+    adapters,
     sink,
     audit,
+    writes: WriteQueue::new(),
+    bridge,
+    registry,
+    token,
     backoff_base_ms,
     max_backoff_ms,
     max_attempts,
@@ -103,22 +129,53 @@ pub fn Gateway::last_error_of(self : Gateway, account_id : String) -> String {
 }
 
 ///|
-/// 解析一条原始 payload（按账号协议）。
-fn parse_for_protocol(
-  protocol : String,
-  payload : String,
+/// 查询账号能力矩阵（C7）：注册表落库值优先，否则取适配器声明值。
+pub fn Gateway::capability_of(
+  self : Gateway,
   account_id : String,
-) -> MessageEvent? {
-  match protocol {
-    "milky" => milky_parse_event(payload, account_id)
-    "onebot11" => onebot11_parse_event(payload, account_id)
-    "qq-official" => qqofficial_parse_event(payload, account_id)
-    _ => None
+) -> CapabilityMatrix? {
+  match self.registry {
+    Some(registry) => {
+      let stored = registry.capability_of(account_id) catch { _ => None }
+      match stored {
+        Some(value) => Some(value)
+        None => self.adapter_capability(account_id)
+      }
+    }
+    None => self.adapter_capability(account_id)
   }
 }
 
 ///|
-/// 启动所有启用账号的连接协程。
+fn Gateway::adapter_capability(
+  self : Gateway,
+  account_id : String,
+) -> CapabilityMatrix? {
+  match self.adapters.get(account_id) {
+    Some(adapter) => Some(ChannelAdapter::capability(adapter))
+    None => None
+  }
+}
+
+///|
+/// 把一条统一动作入写队列（C2）；返回 false 表示队列满。
+pub fn Gateway::enqueue_action(
+  self : Gateway,
+  account_id : String,
+  action : BotAction,
+  event~ : String = "action/send",
+) -> Bool {
+  self.writes.enqueue(DownlinkAction::{ account_id, action, event })
+}
+
+///|
+/// 写队列统计（入队 / 分派 / 失败）。
+pub fn Gateway::write_stats(self : Gateway) -> Json {
+  self.writes.stats()
+}
+
+///|
+/// 启动所有启用账号的连接协程 + 写队列协程 + IPC 动作下行协程。
 pub async fn Gateway::run(
   self : Gateway,
   group : @async.TaskGroup[Unit],
@@ -128,34 +185,59 @@ pub async fn Gateway::run(
       group.spawn_bg(no_wait=true, () => self.run_account(account))
     }
   }
+  group.spawn_bg(no_wait=true, () => self.run_write_loop())
+  match self.bridge {
+    Some(_) => group.spawn_bg(no_wait=true, () => self.run_downlink())
+    None => ()
+  }
 }
 
 ///|
 /// 单账号连接循环：连接 → 读消息 → 断开 → 退避重连。
+/// 连续失败到 `max_attempts` 才标记 Degraded（C8），单账号故障不影响其他账号。
 async fn Gateway::run_account(self : Gateway, account : ChannelAccount) -> Unit {
   let runtime = match self.runtimes.get(account.id) {
+    Some(value) => value
+    None => return
+  }
+  let adapter = match self.adapters.get(account.id) {
     Some(value) => value
     None => return
   }
   let mut backoff = self.backoff_base_ms
   for ;; {
     runtime.status = Starting
-    let outcome = try {
-      let _ = self.connect_and_read(account, runtime) catch {
-        _ => runtime.last_error = "连接失败"
-      }
-      "closed"
-    } catch {
-      _ => "error"
+    let connected = ChannelAdapter::start(
+      adapter,
+      account,
+      self.sink,
+      self.audit,
+      self.token,
+    )
+    // C7：适配器声明的能力落库，WebUI 读到的就是该账号真实能力。
+    match self.registry {
+      Some(registry) =>
+        registry.save_capability(
+          account.id,
+          ChannelAdapter::capability(adapter),
+        ) catch {
+          _ => ()
+        }
+      None => ()
     }
+    let adapter_error = ChannelAdapter::last_error(adapter)
+    runtime.last_error = adapter_error
     runtime.status = Reconnecting
-    if outcome == "error" {
-      runtime.last_error = "连接断开"
-    }
-    runtime.attempts = runtime.attempts + 1
-    if self.max_attempts > 0 && runtime.attempts >= self.max_attempts {
-      runtime.status = Degraded
-      return
+    if connected {
+      runtime.attempts = 0
+      runtime.last_message_ms = @env.now().to_double()
+      backoff = self.backoff_base_ms
+    } else {
+      runtime.attempts = runtime.attempts + 1
+      if self.max_attempts > 0 && runtime.attempts >= self.max_attempts {
+        runtime.status = Degraded
+        return
+      }
     }
     @async.sleep(backoff)
     backoff = if backoff * 2 > self.max_backoff_ms {
@@ -167,59 +249,89 @@ async fn Gateway::run_account(self : Gateway, account : ChannelAccount) -> Unit 
 }
 
 ///|
-/// 连接一个账号并阻塞读消息，直到连接断开。
-async fn Gateway::connect_and_read(
-  self : Gateway,
-  account : ChannelAccount,
-  runtime : AdapterRuntime,
-) -> Unit raise ChannelError {
-  let url = match account.protocol {
-    "milky" => account.endpoint + "/event"
-    _ => account.endpoint
+/// 动作下行分派：消费 core 的 `action/send` / `action/recall` / `action/group_admin`
+/// 事件，入写队列（C2）。
+async fn Gateway::run_downlink(self : Gateway) -> Unit {
+  let bridge = match self.bridge {
+    Some(value) => value
+    None => return
   }
-  let ws = @websocket.connect(url) catch {
-    _ => raise channel_error("连接失败：\{url}")
-  }
-  defer ws.close()
-  runtime.status = Running
-  runtime.last_error = ""
   for ;; {
-    let message = ws.recv() catch { _ => return }
-    let text = message.read_all().text() catch { _ => return }
-    if text == "" {
-      continue
-    }
-    let event = parse_for_protocol(account.protocol, text, account.id)
-    match event {
-      Some(value) => {
-        runtime.last_message_ms = @env.now().to_double()
-        (self.sink)(value) catch {
-          _ => ()
+    let incoming = bridge.next_action(timeout_ms=500)
+    match incoming {
+      Some((event, data)) => {
+        let parsed = parse_downlink(event, data) catch {
+          _ => None
+        }
+        match parsed {
+          Some((account_id, action)) => {
+            let accepted = self.enqueue_action(account_id, action, event=event)
+            if !accepted {
+              self.audit_action_failure(account_id, event, "写队列已满")
+            }
+          }
+          None => self.audit_action_failure("", event, "动作 JSON 非法")
         }
       }
-      None => {
-        // 解析失败不能静默丢：写审计（含原始载荷预览与账号/协议），
-        // 同时留下 last_error，状态查询能看到这个账号出过解析错误。
-        runtime.last_error = "消息解析失败"
-        let preview = if text.length() > 500 {
-          text[:500].to_owned()
-        } else {
-          text
-        }
-        @audit.AuditLog::append(
-          self.audit,
-          Json::object({
-            "event": Json::string("channel.parse_failed"),
-            "account_id": Json::string(account.id),
-            "protocol": Json::string(account.protocol),
-            "raw_preview": Json::string(preview),
-            "raw_chars": Json::number(text.length().to_double()),
-            "at_ms": Json::number(@env.now().to_double()),
-          }),
-        ) catch {
-          _ => ()
-        }
-      }
+      None => @async.sleep(50)
     }
+  }
+}
+
+///|
+/// 写队列消费者：按账号适配器逐条编码并发送到连接（C2）。
+async fn Gateway::run_write_loop(self : Gateway) -> Unit {
+  for ;; {
+    let item = self.writes.take()
+    self.deliver_action(item)
+  }
+}
+
+///|
+/// 单条动作的编码 + 能力判定 + 发送。
+async fn Gateway::deliver_action(self : Gateway, item : DownlinkAction) -> Unit {
+  let adapter = match self.adapters.get(item.account_id) {
+    Some(value) => value
+    None => {
+      self.writes.mark_failed()
+      self.audit_action_failure(item.account_id, item.event, "未知账号")
+      return
+    }
+  }
+  let level = ChannelAdapter::capability(adapter).support_for_action(item.action)
+  if level is Unsupported {
+    self.writes.mark_failed()
+    self.audit_action_failure(item.account_id, item.event, "能力不支持")
+    return
+  }
+  ChannelAdapter::send(adapter, item.action) catch {
+    _ => {
+      self.writes.mark_failed()
+      self.audit_action_failure(item.account_id, item.event, "发送失败")
+      return
+    }
+  }
+  self.writes.mark_dispatched()
+}
+
+///|
+/// 动作下行失败写审计，绝不静默丢弃。
+async fn Gateway::audit_action_failure(
+  self : Gateway,
+  account_id : String,
+  event : String,
+  reason : String,
+) -> Unit {
+  @audit.AuditLog::append(
+    self.audit,
+    Json::object({
+      "event": Json::string("channel.action_failed"),
+      "account_id": Json::string(account_id),
+      "action_event": Json::string(event),
+      "reason": Json::string(reason),
+      "at_ms": Json::number(@env.now().to_double()),
+    }),
+  ) catch {
+    _ => ()
   }
 }

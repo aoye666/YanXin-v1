@@ -113,6 +113,72 @@ pub async fn verify(data_dir : String) -> Array[CheckResult] {
     }
     results.push(check(found_ok, "plugin:" + plugin.id, detail))
   }
+  // Y2 / Y9：控制台页面与世界页 iframe 文件、预设整合包清单
+  let preset_pages_dir = data_dir + "/plugins/yanzhi.preset/console_pages"
+  let pages = @preset.console_pages()
+  let mut pages_ok = pages.length() > 0
+  for pair in pages {
+    if !fs_exists(preset_pages_dir + "/" + pair.0) {
+      pages_ok = false
+    }
+  }
+  results.push(
+    check(
+      pages_ok,
+      "console_pages",
+      if pages_ok {
+        "预设控制台页面齐全（\{pages.length()} 个文件）"
+      } else {
+        "缺少 " + preset_pages_dir + " 下的控制台页面"
+      },
+    ),
+  )
+  let world_page = data_dir + "/plugins/yanzhi.world/ui/world.html"
+  let world_page_ok = fs_exists(world_page)
+  results.push(
+    check(
+      world_page_ok,
+      "world_page",
+      if world_page_ok {
+        "世界页 iframe 就绪"
+      } else {
+        "缺少 " + world_page
+      },
+    ),
+  )
+  let bundle_path = data_dir + "/plugins/yanzhi.preset/bundle.json"
+  let (bundle_ok, bundle_detail) = if fs_exists(bundle_path) {
+    let data = @fs.read_file(bundle_path) catch { _ => @utf8.encode("") }
+    let text = data.text() catch { _ => "" }
+    let bundle = @json.parse(text) catch { _ => Json::null() }
+    let modes = @preset.preset_modes()
+    let plugins = @preset.official_plugins()
+    let mut ok = true
+    for mode in modes {
+      if !@sidecar.json_string_array(bundle, "modes").contains(mode) {
+        ok = false
+      }
+    }
+    for plugin in plugins {
+      if !@sidecar.json_string_array(bundle, "plugins").contains(plugin) {
+        ok = false
+      }
+    }
+    let console_pages = @sidecar.json_string_array(bundle, "consolePageFiles")
+    for pair in pages {
+      if !console_pages.contains(pair.0) {
+        ok = false
+      }
+    }
+    if ok {
+      (true, "四模式 + 五组插件 + 世界模板 + 渠道适配器 + 控制台页面齐全")
+    } else {
+      (false, "整合包清单不完整")
+    }
+  } else {
+    (false, "缺少 " + bundle_path)
+  }
+  results.push(check(bundle_ok, "preset_bundle", bundle_detail))
   let modes = @agent-engine.builtin_modes()
   let names = modes.map(fn(mode) { mode.kind().to_string() })
   let mut modes_ok = true

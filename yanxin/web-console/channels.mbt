@@ -398,8 +398,6 @@ pub async fn run_qq_official_account(
       }
     })
     link.ws.close()
-    link.session_id = ""
-    link.seq = None
     link.interval_ms = 0
     @async.sleep(backoff)
   }
@@ -432,10 +430,21 @@ async fn qq_read_loop(
       }
       link.interval_ms = interval
       link.last_beat_ms = @env.now().to_double()
-      let payload = @channel-gateway.qqofficial_identify_payload(
-        "QQBot " + token,
-        @channel-gateway.QQ_OFFICIAL_INTENTS,
-      )
+      // C10：有上次的 session_id 与 seq 时走 op 6 续连，补发离线消息；
+      // 否则 op 2 重新鉴权。
+      let payload = match link.seq {
+        Some(seq) if link.session_id != "" =>
+          @channel-gateway.qqofficial_resume_payload(
+            "QQBot " + token,
+            link.session_id,
+            seq,
+          )
+        _ =>
+          @channel-gateway.qqofficial_identify_payload(
+            "QQBot " + token,
+            @channel-gateway.QQ_OFFICIAL_INTENTS,
+          )
+      }
       link.ws.send_text(payload) catch {
         _ => return
       }
@@ -464,6 +473,10 @@ async fn qq_read_loop(
       continue
     }
     if op == 7 || op == 9 {
+      if op == 9 && text.contains("\"d\":false") {
+        link.session_id = ""
+        link.seq = None
+      }
       return
     }
   }

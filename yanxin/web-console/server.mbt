@@ -42,6 +42,7 @@ pub fn app_js() -> String {
   "  capability:'能力', system:'系统' };\n" +
   "const API = { dialogue:'sessions', tasks:'tasks', memory:'memories', scheduler:'jobs',\n" +
   "  overview:'overview', agents:'agents', connection:'providers', capability:'plugins', system:'system' };\n" +
+  app_js_nav_meta() +
   "function el(tag, cls, text) {\n" +
   "  const node = document.createElement(tag);\n" +
   "  if (cls) node.className = cls;\n" +
@@ -102,6 +103,11 @@ pub fn app_js() -> String {
   "  if (page === 'terminal') { content.appendChild(renderTerminal()); return; }\n" +
   "  if (page === 'dialogue') { content.appendChild(renderDialogue()); return; }\n" +
   "  if (page === 'files') { content.appendChild(renderFiles()); return; }\n" +
+  "  if (page === 'memory') { content.appendChild(renderMemories()); return; }\n" +
+  "  if (page === 'tasks') { content.appendChild(renderTasks()); return; }\n" +
+  "  if (page === 'system') { content.appendChild(renderSystem()); return; }\n" +
+  "  if (page === 'plugin-pages') { content.appendChild(renderPluginPages()); return; }\n" +
+  "  if (page.indexOf('plugin:') === 0) { content.appendChild(renderPluginPage(page.slice(7))); return; }\n" +
   "  content.appendChild(el('div', 'empty', '加载中…'));\n" +
   "  const resource = API[page] || page;\n" +
   "  const result = await api('/api/' + resource);\n" +
@@ -621,13 +627,15 @@ pub fn app_js() -> String {
   "  const head = el('div', 'row');\n" +
   "  const agentSel = el('select'); agentSel.id = 'chat-agent';\n" +
   "  const modelSel = el('select'); modelSel.id = 'chat-model'; modelSel.title = '模型';\n" +
+  "  const modeSel = el('select'); modeSel.id = 'chat-mode'; modeSel.title = '模式';\n" +
+  "  ['companion','work','group','world'].forEach((m) => { const o = el('option'); o.value = m; o.textContent = '模式：' + m; modeSel.appendChild(o); });\n" +
   "  const peer = el('input'); peer.id = 'chat-peer'; peer.value = 'web'; peer.placeholder = '会话对端';\n" +
   "  const newBtn = el('button', 'btn', '新对话');\n" +
   "  const trustWrap = el('label', 'chk');\n" +
   "  const trustCb = el('input'); trustCb.type = 'checkbox'; trustCb.id = 'chat-trust';\n" +
   "  trustWrap.appendChild(trustCb); trustWrap.appendChild(el('span', null, '允许危险工具'));\n" +
   "  trustWrap.title = '勾选后 shell / 出网工具直接执行；不勾则由审批门逐次拦下';\n" +
-  "  head.appendChild(agentSel); head.appendChild(modelSel); head.appendChild(peer); head.appendChild(trustWrap); head.appendChild(newBtn);\n" +
+  "  head.appendChild(agentSel); head.appendChild(modelSel); head.appendChild(modeSel); head.appendChild(peer); head.appendChild(trustWrap); head.appendChild(newBtn);\n" +
   "  card.appendChild(head);\n" +
   "  const wsMeta = document.querySelector('meta[name=\"agent-workspace\"]');\n" +
   "  const caps = el('div', 'toolhint'); caps.id = 'chat-caps';\n" +
@@ -642,6 +650,8 @@ pub fn app_js() -> String {
   "  card.appendChild(comp);\n" +
   "  let sessionId = null;\n" +
   "  let forceNew = false;\n" +
+  "  const attState = { paths: [] };\n" +
+  "  renderChatAttachments(comp, attState);\n" +
   "  const bubbleUser = (text) => { const m = el('div', 'msg user'); m.textContent = text; log.appendChild(m); log.scrollTop = log.scrollHeight; return m; };\n" +
   "  const makeBot = () => { const root = el('div', 'msg bot'); const details = el('details', 'think'); details.style.display = 'none'; const summary = el('summary', null, '已思考'); const body = el('div', 'think-body'); details.appendChild(summary); details.appendChild(body); const hint = el('div', 'toolhint'); hint.style.display = 'none'; const answer = el('div', 'answer'); root.appendChild(details); root.appendChild(hint); root.appendChild(answer); log.appendChild(root); log.scrollTop = log.scrollHeight; return { details, summary, body, answer, hint, t0: 0 }; };\n" +
   "  const thinkSecs = (b) => Math.max(1, Math.round((Date.now() - b.t0) / 1000));\n" +
@@ -660,7 +670,7 @@ pub fn app_js() -> String {
   "    send.disabled = true;\n" +
   "    try {\n" +
   "      const mv = modelSel.value ? modelSel.value.split('\\u0001') : ['', ''];\n" +
-  "      const payload = { agent_id: agentSel.value, peer_id: peer.value || 'web', content: text, session_id: sessionId || '', new_session: forceNew, provider: mv[0] || '', model: mv[1] || '', trust_tools: !!trustCb.checked };\n" +
+  "      const payload = { agent_id: agentSel.value, peer_id: peer.value || 'web', content: text, session_id: sessionId || '', new_session: forceNew, provider: mv[0] || '', model: mv[1] || '', mode: modeSel.value || 'companion', attachments: attState.paths.slice(), trust_tools: !!trustCb.checked };\n" +
   "      const resp = await fetch('/api/chat/stream', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() }, body: JSON.stringify(payload) });\n" +
   "      if (!resp.ok || !resp.body) { bot.answer.textContent = '失败：' + resp.status; return; }\n" +
   "      const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = '';\n" +
@@ -688,6 +698,11 @@ pub fn app_js() -> String {
   "  loadAgents().then(loadModels).then(pickSession);\n" +
   "  return card;\n" +
   "}\n" +
+  app_js_plugin_host() +
+  app_js_tasks() +
+  app_js_memories() +
+  app_js_system() +
+  app_js_chat_extras() +
   "const loginForm = $('login-form');\n" +
   "if (loginForm) {\n" +
   "  loginForm.addEventListener('submit', async (event) => {\n" +
@@ -863,6 +878,7 @@ pub async fn handle_http_request(
   path : String,
   headers : @http.Headers,
   body_text : String,
+  nonce~ : String = "",
 ) -> HttpResult raise ConsoleError {
   if path == "/" || path == "/index.html" {
     // 首次启动（还没有管理员）：直接进初始化向导，先把密码设出来。
@@ -898,15 +914,23 @@ pub async fn handle_http_request(
         Some(token) => csrf_for_session(token)
         None => ""
       }
+      let extra_pages = nav_pages_from_plugins(app.data_dir) catch {
+        _ => []
+      }
       return HttpResult::new(
         200,
-        render_shell(csrf~, workspace=agent_workspace(app.data_dir)),
+        render_shell(
+          csrf~,
+          workspace=agent_workspace(app.data_dir),
+          nonce~,
+          extra_pages~,
+        ),
         content_type="text/html; charset=utf-8",
       )
     }
     return HttpResult::new(
       200,
-      render_login(),
+      render_login_with_nonce(nonce),
       content_type="text/html; charset=utf-8",
     )
   }
@@ -936,7 +960,7 @@ pub async fn handle_http_request(
     }
     return HttpResult::new(
       200,
-      render_wizard(csrf~),
+      render_wizard(csrf~, nonce~),
       content_type="text/html; charset=utf-8",
     )
   }
@@ -966,6 +990,26 @@ pub async fn handle_http_request(
     )
   }
   HttpResult::new(404, json_error("not_found").stringify())
+}
+
+///|
+/// 每次响应生成独立 CSP nonce（W11）；随机源不可用时回退时间摘要。
+pub fn csp_nonce() -> String {
+  match @env.rand(12) {
+    Some(bytes) => to_hex(bytes)
+    None => sha256_hex_string("nonce:" + @env.now().to_string() + ":yanxin")[:24].to_owned()
+  }
+}
+
+///|
+/// 把插件页声明转成导航 PageMeta，供页面外壳渲染（W7/W8）。
+pub async fn nav_pages_from_plugins(data_dir : String) -> Array[PageMeta] {
+  let pages = plugin_page_descriptors(data_dir) catch { _ => return [] }
+  let out : Array[PageMeta] = []
+  for page in pages {
+    out.push(PageMeta::from_json(page))
+  }
+  out
 }
 
 ///|
@@ -1181,6 +1225,26 @@ async fn serve_chat_stream(
   let model = body_string(body, "model")
   let new_session = body_bool(body, "new_session")
   let trust_tools = body_bool(body, "trust_tools")
+  let mode_name = body_string(body, "mode")
+  let attachment_paths : Array[String] = []
+  match body {
+    Object(fields) =>
+      match fields.get("attachments") {
+        Some(Array(items)) =>
+          for item in items {
+            match item {
+              String(path) => attachment_paths.push(path)
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+  let prompt = attachment_context(app.data_dir, attachment_paths) catch {
+    _ => ""
+  }
+  let content_with_attachments = content + prompt
   let headers : @http.Headers = Map([])
   headers[@http.CaseInsensitiveString("Content-Type")] = "text/event-stream"
   headers[@http.CaseInsensitiveString("Cache-Control")] = "no-cache"
@@ -1213,7 +1277,7 @@ async fn serve_chat_stream(
           app.data_dir,
           agent_id,
           peer_id,
-          content,
+          content_with_attachments,
           fn(delta) { push("delta", delta) },
           fn(think) { push("think", think) },
           on_tool=fn(name) { push("tool", name) },
@@ -1223,6 +1287,7 @@ async fn serve_chat_stream(
           provider~,
           model~,
           trust_tools~,
+          mode_name~,
         ) catch {
           ChatError::ChatError(message~) => {
             error_ref.val = Some(message)
@@ -1277,6 +1342,9 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
       return
     }
   }
+  let raw_nonce = csp_nonce()
+  let nonce = if load_security_settings(app.db).csp_nonce { raw_nonce } else { "" }
+  let plugin_frame = request.path.has_prefix("/plugin-pages/")
   if request.path == "/.well-known/agent-card.json" {
     serve_agent_card(app, request, sc)
     return
@@ -1297,6 +1365,44 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
     serve_terminal_ws(app, request, sc)
     return
   }
+  if plugin_frame {
+    let cookie = header_value(request.headers, "cookie")
+    let authed = require_auth(app, cookie)
+    let result = if !authed {
+      HttpResult::new(401, json_error("unauthorized").stringify())
+    } else {
+      let rest = request.path["/plugin-pages/".length():].to_owned()
+      let plugin_id = match rest.find("/") {
+        Some(index) => rest[:index].to_owned()
+        None => rest
+      }
+      let file = match rest.find("/") {
+        Some(index) => rest[index + 1:].to_owned()
+        None => ""
+      }
+      let csrf = match parse_cookie(cookie, "yanxin_session") {
+        Some(token) => csrf_for_session(token)
+        None => ""
+      }
+      serve_plugin_page(app, plugin_id, file, nonce, csrf)
+    }
+    let headers : @http.Headers = Map([])
+    for name, value in security_headers(nonce~, plugin_frame=true) {
+      headers[@http.CaseInsensitiveString(name)] = value
+    }
+    headers[@http.CaseInsensitiveString("Content-Type")] = result.content_type
+    sc.send_response(result.status, "OK", extra_headers=headers) catch {
+      _ => ()
+    }
+    sc.write(@utf8.encode(result.body)) catch {
+      _ => ()
+    }
+    sc.end_response() catch {
+      _ => ()
+    }
+    sc.close()
+    return
+  }
   let body_text = match request.meth {
     Post => read_request_body(sc)
     Put => read_request_body(sc)
@@ -1310,11 +1416,12 @@ pub async fn serve_once(app : ConsoleApp, server : @socket.TcpServer) -> Unit {
     request.path,
     request.headers,
     body_text,
+    nonce~,
   ) catch {
     _ => HttpResult::new(500, json_error("internal_error").stringify())
   }
   let response_headers : @http.Headers = Map([])
-  for name, value in security_headers() {
+  for name, value in security_headers(nonce~) {
     response_headers[@http.CaseInsensitiveString(name)] = value
   }
   response_headers[@http.CaseInsensitiveString("Content-Type")] = result.content_type

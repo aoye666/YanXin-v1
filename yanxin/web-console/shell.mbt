@@ -37,6 +37,164 @@ pub fn config_nav() -> Array[NavItem] {
 }
 
 ///|
+/// 导航页元数据（W8）：id / title / group / order。
+/// 第三方页（插件页）按 group 注册，未声明分组时落「其他」不丢。
+pub struct PageMeta {
+  id : String
+  title : String
+  group : String
+  order : Int32
+}
+
+///|
+pub fn PageMeta::new(
+  id : String,
+  title : String,
+  group : String,
+  order~ : Int32 = 100,
+) -> PageMeta {
+  { id, title, group, order, }
+}
+
+///|
+pub fn PageMeta::to_json(self : PageMeta) -> Json {
+  Json::object({
+    "id": Json::string(self.id),
+    "title": Json::string(self.title),
+    "group": Json::string(self.group),
+    "order": Json::number(self.order.to_double()),
+  })
+}
+
+///|
+/// 未声明分组的第三方页兜底到「其他」。
+pub fn PageMeta::from_json(value : Json) -> PageMeta {
+  let id = setting_string(value, "id", "")
+  let title = setting_string(value, "title", id)
+  let group = setting_string(value, "group", "")
+  let order = setting_int(value, "order", 100)
+  PageMeta::new(id, title, if group == "" { "其他" } else { group }, order=order)
+}
+
+///|
+pub fn builtin_pages() -> Array[PageMeta] {
+  [
+    PageMeta::new("dialogue", "对话", "工作台", order=10),
+    PageMeta::new("tasks", "任务", "工作台", order=20),
+    PageMeta::new("terminal", "终端", "工作台", order=30),
+    PageMeta::new("files", "文件", "工作台", order=40),
+    PageMeta::new("memory", "记忆", "工作台", order=50),
+    PageMeta::new("scheduler", "定时", "工作台", order=60),
+    PageMeta::new("overview", "总览", "配置模式", order=10),
+    PageMeta::new("agents", "Agent 与人格", "配置模式", order=20),
+    PageMeta::new("connection", "连接与模型", "配置模式", order=30),
+    PageMeta::new("capability", "能力", "配置模式", order=40),
+    PageMeta::new("plugin-pages", "插件页面", "配置模式", order=50),
+    PageMeta::new("system", "系统", "配置模式", order=60),
+  ]
+}
+
+///|
+/// 合并内置页与第三方页：同 id 后者覆盖，未声明分组落「其他」。
+pub fn merge_pages(
+  builtin : Array[PageMeta],
+  extra : Array[PageMeta],
+) -> Array[PageMeta] {
+  let merged : Array[PageMeta] = []
+  for page in builtin {
+    merged.push(page)
+  }
+  for page in extra {
+    let normalized = if page.group == "" {
+      PageMeta::new(page.id, page.title, "其他", order=page.order)
+    } else {
+      page
+    }
+    let mut replaced = false
+    for i = 0; i < merged.length(); i = i + 1 {
+      if merged[i].id == normalized.id {
+        merged[i] = normalized
+        replaced = true
+        break
+      }
+    }
+    if !replaced {
+      merged.push(normalized)
+    }
+  }
+  merged
+}
+
+///|
+/// 按分组输出有序导航；「其他」兜底最后，组内按 order 升序。
+pub fn group_pages(
+  pages : Array[PageMeta],
+) -> Array[(String, Array[PageMeta])] {
+  let groups : Array[String] = []
+  let buckets : Map[String, Array[PageMeta]] = Map([])
+  for page in pages {
+    let group = if page.group == "" { "其他" } else { page.group }
+    match buckets.get(group) {
+      Some(items) => items.push(page)
+      None => {
+        buckets[group] = [page]
+        groups.push(group)
+      }
+    }
+  }
+  let rank = fn(name : String) -> Int32 {
+    match name {
+      "工作台" => 0
+      "配置模式" => 1
+      "其他" => 99
+      _ => 50
+    }
+  }
+  groups.sort_by(fn(a, b) {
+    let ra = rank(a)
+    let rb = rank(b)
+    if ra != rb { ra - rb } else { a.compare(b) }
+  })
+  let out : Array[(String, Array[PageMeta])] = []
+  for group in groups {
+    let items = match buckets.get(group) {
+      Some(value) => value
+      None => []
+    }
+    items.sort_by(fn(a, b) {
+      if a.order != b.order { a.order - b.order } else { a.id.compare(b.id) }
+    })
+    out.push((group, items))
+  }
+  out
+}
+
+///|
+pub fn nav_html_from_pages(pages : Array[PageMeta]) -> String {
+  let builder = StringBuilder()
+  for (group, items) in group_pages(pages) {
+    builder.write_string("<div class=\"group-title\">" + group + "</div>")
+    builder.write_string("<ul class=\"nav\">")
+    for item in items {
+      builder.write_string(
+        "<li data-page=\"" + item.id + "\">" + item.title + "</li>",
+      )
+    }
+    builder.write_string("</ul>")
+  }
+  builder.to_string()
+}
+
+///|
+pub fn nav_meta_json(pages : Array[PageMeta]) -> Json {
+  let items : Array[Json] = []
+  for page in pages {
+    items.push(page.to_json())
+  }
+  Json::array(items)
+}
+
+///|
 fn nav_html(items : Array[NavItem]) -> String {
   let builder = StringBuilder()
   builder.write_string("<ul class=\"nav\">")
@@ -155,6 +313,11 @@ fn base_style() -> String {
 ///|
 /// 登录页 HTML。
 pub fn render_login() -> String {
+  render_login_with_nonce("")
+}
+
+///|
+pub fn render_login_with_nonce(nonce : String) -> String {
   "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">" +
   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
   "<title>研心控制台 · 登录</title><style>" +
@@ -167,18 +330,26 @@ pub fn render_login() -> String {
   "<input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"current-password\">" +
   "<button type=\"submit\">登录</button>" +
   "<div class=\"msg err\" id=\"login-msg\"></div>" +
-  "</form></div><script src=\"/app.js\"></script></body></html>"
+  "</form></div><script nonce=\"" +
+  nonce +
+  "\" src=\"/app.js\"></script></body></html>"
 }
 
 ///|
-/// 页面外壳 HTML（内嵌 CSS、无外链；脚本走 `/app.js`）。
+/// 页面外壳 HTML（内嵌 CSS、无外链；脚本走 `/app.js`，带 CSP nonce）。
 ///
 /// `csrf` 是服务端派生的 CSRF token，写进 `<meta name="csrf-token">`：
 /// session cookie 是 `HttpOnly`，JS 读不到，只能靠这个 meta 把值传过去。
 ///
 /// `workspace` 是 Agent 的工作区路径，写进 `<meta name="agent-workspace">`，
 /// 对话页据此提示"文件落在哪"，免得用户以为它没手。
-pub fn render_shell(csrf~ : String = "", workspace~ : String = "") -> String {
+pub fn render_shell(
+  csrf~ : String = "",
+  workspace~ : String = "",
+  nonce~ : String = "",
+  extra_pages~ : Array[PageMeta] = [],
+) -> String {
+  let pages = merge_pages(builtin_pages(), extra_pages)
   "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">" +
   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
   "<meta name=\"csrf-token\" content=\"" +
@@ -187,25 +358,27 @@ pub fn render_shell(csrf~ : String = "", workspace~ : String = "") -> String {
   "<meta name=\"agent-workspace\" content=\"" +
   workspace +
   "\">" +
+  "<meta name=\"nav-meta\" content=\"" +
+  nav_meta_json(pages).stringify().replace_all(old="\"", new="&quot;") +
+  "\">" +
   "<title>研心控制台</title><style>" +
   base_style() +
   "</style></head><body><div class=\"shell\">" +
   "<aside class=\"sidebar\"><div class=\"brand\">研心</div>" +
-  "<div class=\"group-title\">工作台</div>" +
-  nav_html(workbench_nav()) +
-  "<div class=\"group-title\">配置模式</div>" +
-  nav_html(config_nav()) +
+  nav_html_from_pages(pages) +
   "<div class=\"group-title\">会话</div>" +
   "<ul class=\"nav\"><li id=\"logout\">退出登录</li></ul>" +
   "</aside><main class=\"main\">" +
   "<div class=\"topbar\"><button class=\"btn nav-toggle\" id=\"nav-toggle\" aria-label=\"切换导航\">☰</button><h1 id=\"page-title\">总览</h1><button class=\"btn\" id=\"refresh\">刷新</button></div>" +
   "<div id=\"content\"><div class=\"empty\">选择左侧入口</div></div>" +
-  "</main></div><div class=\"scrim\" id=\"scrim\"></div><script src=\"/app.js\"></script></body></html>"
+  "</main></div><div class=\"scrim\" id=\"scrim\"></div><script nonce=\"" +
+  nonce +
+  "\" src=\"/app.js\"></script></body></html>"
 }
 
 ///|
 /// 初始化向导页 HTML（6 步，无外链、无内联脚本）。
-pub fn render_wizard(csrf~ : String = "") -> String {
+pub fn render_wizard(csrf~ : String = "", nonce~ : String = "") -> String {
   "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">" +
   "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
   "<meta name=\"csrf-token\" content=\"" +
@@ -235,5 +408,7 @@ pub fn render_wizard(csrf~ : String = "") -> String {
   "<button class=\"btn\" id=\"skip\">跳过</button>" +
   "<button class=\"btn primary\" id=\"next\">下一步</button></div>" +
   "<div class=\"hint err\" id=\"wizard-msg\"></div>" +
-  "</div><script src=\"/app.js\"></script></body></html>"
+  "</div><script nonce=\"" +
+  nonce +
+  "\" src=\"/app.js\"></script></body></html>"
 }

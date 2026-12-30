@@ -60,11 +60,24 @@ pub fn routes() -> Array[Route] {
     Route::new("POST", "/api/files/delete", "files_delete"),
     Route::new("POST", "/api/tasks", "tasks_create"),
     Route::new("POST", "/api/tasks/cancel", "tasks_cancel"),
+    Route::new("POST", "/api/tasks/resume", "tasks_resume"),
     Route::new("GET", "/api/tasks", "tasks_list"),
+    Route::new("GET", "/api/tasks/artifacts", "tasks_artifacts"),
     Route::new("GET", "/api/sessions", "sessions_list"),
     Route::new("GET", "/api/sessions/messages", "session_messages"),
     Route::new("POST", "/api/chat/send", "chat_send"),
     Route::new("GET", "/api/system", "system_info"),
+    Route::new("GET", "/api/settings", "settings_get"),
+    Route::new("POST", "/api/settings", "settings_save"),
+    Route::new("GET", "/api/security", "security_get"),
+    Route::new("POST", "/api/security", "security_save"),
+    Route::new("GET", "/api/backups", "backups_list"),
+    Route::new("POST", "/api/backups", "backups_create"),
+    Route::new("POST", "/api/backups/restore", "backups_restore"),
+    Route::new("GET", "/api/plugin-pages", "plugin_pages_list"),
+    Route::new("POST", "/api/attachments", "attachments_upload"),
+    Route::new("GET", "/api/attachments/read", "attachments_read"),
+    Route::new("GET", "/api/memories/options", "memories_options"),
     Route::new("GET", "/api/wizard", "wizard_state"),
     Route::new("POST", "/api/wizard", "wizard_submit"),
   ]
@@ -93,15 +106,29 @@ pub fn match_route(method : String, path : String) -> String? {
 
 ///|
 /// 统一安全响应头。
-pub fn security_headers() -> Map[String, String] {
+/// `nonce` 非空时 CSP 允许带该 nonce 的内联脚本（W11）；
+/// `plugin_frame` 为插件 iframe 文档例外：允许同源嵌套，其余仍 DENY。
+pub fn security_headers(
+  nonce~ : String = "",
+  plugin_frame~ : Bool = false,
+) -> Map[String, String] {
+  let script_src = if nonce != "" {
+    "'self' 'nonce-" + nonce + "'"
+  } else {
+    "'self'"
+  }
+  let frame_options = if plugin_frame { "SAMEORIGIN" } else { "DENY" }
+  let frame_ancestors = if plugin_frame { "'self'" } else { "'none'" }
+  let csp = "default-src 'self'; script-src " +
+    script_src +
+    "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; frame-ancestors " +
+    frame_ancestors
   Map([
     ("Content-Type", "application/json; charset=utf-8"),
     ("X-Content-Type-Options", "nosniff"),
-    ("X-Frame-Options", "DENY"),
+    ("X-Frame-Options", frame_options),
     ("Referrer-Policy", "no-referrer"),
-    (
-      "Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
-    ),
+    ("Content-Security-Policy", csp),
   ])
 }
 

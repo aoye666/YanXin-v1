@@ -1,5 +1,16 @@
 # 更新日志
 
+## 2026-12-30
+
+### 规格对齐 Wave 4（13 份 SPEC 剩余项收敛）
+
+- **channel-gateway**：`ChannelAdapter` trait 与 `WsChannelAdapter`、`WriteQueue` 动作下行分派、心跳与 op 6 续连、能力矩阵落库与合并/部分支持判定、默认连续 3 次失败降级、三协议图片/文件段。
+- **plugin-system / tool-runtime**：`PluginSdk`、事件订阅与推送、插件工具注册、`configSchema` 落库与表单校验、Python3 假插件生命周期夹具；MCP SSE 传输、`execute_gated`（ApprovalGate + 沙箱校验）、按 token 截断、工具级审计接线。
+- **web-console**：系统/安全设置与备份恢复、插件 iframe + postMessage 宿主、`PageMeta` 与「其他」兜底、任务恢复与产物、附件上传与模式切换、CSP nonce、`console` 可见性下拉；对话结束记忆写回接线与 `send_message` 工具审计接线。
+- **yanzhi**：插件页面元数据与静态资源、群成员画像/群文化学习、日记/主动消息/关系记忆、研心预设整合打包、世界模板与渠道骨架拆分。
+- **foundation / scheduler**：子进程崩溃重启结构化日志、`serve` 注入 `--data-dir`、示例配置去除写死路径；S4 集成测试复核。
+- 验证：`moon check` 0 errors、`moon info` 0 errors、逐包串行全量 **543/543 通过**（26 包）。剩余环境限制（真机渠道验证、长轮询、Gateway 生产接线等）如实记在 `开发说明/SPEC-GAPS-20261222.md` §18.2。
+
 按日期倒序记录每次推送到远端的变更，同一天多次推送合并为一节，列出提交哈希、关键改动与验证结果。推送前必须同步更新 [README.md](README.md) 与本文。
 
 ## 2026-12-29

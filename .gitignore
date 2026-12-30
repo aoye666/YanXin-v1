@@ -9,3 +9,4 @@ dist/
 *.so
 *.dylib
 *.dll
+.dsh-*.tmp/

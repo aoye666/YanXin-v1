@@ -268,3 +268,57 @@ async test "boot：初始化完成后重装自动销毁 boot.md（Z5）" {
   let results = @agent.verify(dir) catch { _ => fail("verify 失败") }
   assert_true(@agent.verify_ok(results))
 }
+
+///|
+async test "Y2/Y9：安装写入控制台页面、世界页 iframe 与研心预设整合包" {
+  let dir = temp_dir("pages")
+  let manifest = @agent.builtin_manifest()
+  let _ = @agent.install(manifest, dir) catch { _ => fail("安装失败") }
+  let preset_pages = dir + "/plugins/yanzhi.preset/console_pages"
+  for pair in @preset.console_pages() {
+    assert_true(@fs.exists(preset_pages + "/" + pair.0) catch { _ => false })
+  }
+  assert_true(
+    @fs.exists(dir + "/plugins/yanzhi.world/ui/world.html") catch {
+      _ => false
+    },
+  )
+  assert_true(
+    @fs.exists(dir + "/plugins/yanzhi.world/ui/world.js") catch {
+      _ => false
+    },
+  )
+  let bundle_data = @fs.read_file(
+    dir + "/plugins/yanzhi.preset/bundle.json",
+  ) catch {
+    _ => fail("缺少 bundle.json")
+  }
+  let bundle = @json.parse(bundle_data.text() catch {
+    _ => fail("bundle.json 非 UTF-8")
+  }) catch {
+    _ => fail("bundle.json 非法 JSON")
+  }
+  assert_eq(@sidecar.json_string_array(bundle, "modes").length(), 4)
+  assert_eq(@sidecar.json_string_array(bundle, "plugins").length(), 5)
+  // 世界页清单与安装文件、world manifest 三处一致
+  let world_manifest = @fs.read_file(
+    dir + "/plugins/world/manifest.json",
+  ) catch {
+    _ => fail("缺少 world manifest")
+  }
+  assert_true(
+    (world_manifest.text() catch { _ => "" }).contains("ui/world.html"),
+  )
+  let results = @agent.verify(dir) catch { _ => fail("verify 失败") }
+  assert_true(@agent.verify_ok(results))
+}
+
+///|
+test "Z5：世界模板与渠道骨架拆分为独立文件" {
+  let world = @agent.world_template_json()
+  assert_true(world.stringify().contains("小研的房间"))
+  assert_eq(world.stringify(), @preset.default_world_template().stringify())
+  let yaml = @agent.channel_seed_yaml()
+  assert_true(yaml.contains("channels:"))
+  assert_eq(yaml, @preset.channel_seed_yaml())
+}

@@ -1,5 +1,7 @@
 import {
+  "aoye/yanxin/agent-engine",
   "aoye/yanxin/foundation/audit",
+  "aoye/yanxin/foundation/log",
   "aoye/yanxin/foundation/process",
   "aoye/yanxin/foundation/storage",
   "aoye/yanxin/memory",
@@ -8,6 +10,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/http",
+  "moonbitlang/async/io",
   "moonbitlang/async/process" @proc,
   "moonbitlang/async/socket",
   "moonbitlang/core/encoding/utf8",

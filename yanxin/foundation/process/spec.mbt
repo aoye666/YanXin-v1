@@ -22,3 +22,8 @@ pub fn ServiceSpec::new(
 ) -> ServiceSpec {
   { name, cmd, args, env, restart_delay_ms, ready_delay_ms, max_backoff_ms, }
 }
+
+///|
+pub fn ServiceSpec::args(self : ServiceSpec) -> Array[String] {
+  self.args
+}

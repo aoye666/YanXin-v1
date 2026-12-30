@@ -5,11 +5,47 @@ pub struct Supervisor {
   restarts : Map[String, Int32]
   last_exit : Map[String, Int32]
   status : Map[String, String]
+  logger : @log.Logger?
 }
 
 ///|
-pub fn Supervisor::new(specs : Array[ServiceSpec]) -> Supervisor {
-  { specs, restarts: Map([]), last_exit: Map([]), status: Map([]), }
+pub fn Supervisor::new(
+  specs : Array[ServiceSpec],
+  logger~ : @log.Logger? = None,
+) -> Supervisor {
+  { specs, restarts: Map([]), last_exit: Map([]), status: Map([]), logger, }
+}
+
+///|
+/// 子进程崩溃 / 启动失败时写结构化日志：记录服务名、退出码、重启次数与退避时长，
+/// 不写命令行与环境变量（避免泄密）。
+async fn log_restart(
+  logger : @log.Logger?,
+  spec : ServiceSpec,
+  code : Int32,
+  restarts : Int32,
+  backoff : Int32,
+  event : String,
+) -> Unit {
+  match logger {
+    Some(value) => {
+      let metadata = Json::object({
+        "service": Json::string(spec.name),
+        "exit_code": Json::number(code.to_double()),
+        "restart_count": Json::number(restarts.to_double()),
+        "backoff_ms": Json::number(backoff.to_double()),
+      })
+      value.log(
+        @log.Warn,
+        "process",
+        "子进程 \{spec.name} 异常退出，准备重启",
+        category="service",
+        event=event,
+        metadata=metadata,
+      )
+    }
+    None => ()
+  }
 }
 
 ///|
@@ -47,6 +83,14 @@ async fn Supervisor::supervise_one(
     let process = @proc.spawn(group, spec.cmd, spec.args, extra_env=spec.env) catch {
       _ => {
         self.status[spec.name] = "failed"
+        log_restart(
+          self.logger,
+          spec,
+          -1,
+          self.restart_count(spec.name) + 1,
+          backoff,
+          "process_spawn_failed",
+        )
         @async.sleep(backoff)
         backoff = if backoff * 2 > spec.max_backoff_ms {
           spec.max_backoff_ms
@@ -66,6 +110,14 @@ async fn Supervisor::supervise_one(
     self.restarts[spec.name] = previous + 1
     self.last_exit[spec.name] = code
     self.status[spec.name] = "restarting"
+    log_restart(
+      self.logger,
+      spec,
+      code,
+      previous + 1,
+      backoff,
+      "process_crashed",
+    )
     @async.sleep(backoff)
     backoff = if backoff * 2 > spec.max_backoff_ms {
       spec.max_backoff_ms

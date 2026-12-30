@@ -77,6 +77,24 @@ pub fn qqofficial_heartbeat_payload(seq : Int32?) -> String {
 }
 
 ///|
+/// `op 6` 断线续连载荷（C10）：带上 READY 时的 session_id 与最后收到的 seq，
+/// 让网关补发离线期间的消息，而不是重新 identify 丢消息。
+pub fn qqofficial_resume_payload(
+  token : String,
+  session_id : String,
+  seq : Int32,
+) -> String {
+  Json::object({
+    "op": Json::number(6.0),
+    "d": Json::object({
+      "token": Json::string(token),
+      "session_id": Json::string(session_id),
+      "seq": Json::number(seq.to_double()),
+    }),
+  }).stringify()
+}
+
+///|
 /// 解析 Hello（`op 10`）里的心跳间隔（毫秒）；不认识返回 None。
 pub fn qqofficial_parse_hello(payload : String) -> Int32? {
   let value = @json.parse(payload) catch { _ => return None }
