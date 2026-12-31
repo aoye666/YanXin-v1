@@ -92,6 +92,12 @@ test "LoopConfig：tool_result_max_tokens 默认与覆盖" {
 }
 
 ///|
+test "LoopConfig：默认最大轮数为 120" {
+  let config = @agent-engine.LoopConfig::new("default")
+  assert_eq(config.max_turns, 120)
+}
+
+///|
 async test "E1：run_once 注入的 memory 进入上游请求" {
   @async.with_task_group(group => {
     let port = @socket.TcpServer(@socket.Addr::new(0x7F000001, 0))

@@ -607,6 +607,53 @@ async test "模型 /models 与 /model：列出、切换、校验、回退默认"
 }
 
 ///|
+test "pick_default_model：优先 default 别名候选，失效时回退第一项" {
+  let alias = @llm-gateway.parse_gateway_config(
+    @json.parse(
+      (
+        #|{
+        #|  "llm": {
+        #|    "providers": [
+        #|      {"name": "p1", "base_url": "http://127.0.0.1:1/v1", "key_ref": "k1", "models": ["m1"]},
+        #|      {"name": "p2", "base_url": "http://127.0.0.1:1/v1", "key_ref": "k2", "models": ["m3"]}
+        #|    ],
+        #|    "models": {
+        #|      "default": [{"provider": "p2", "model": "m3"}]
+        #|    }
+        #|  }
+        #|}
+      ),
+    ) catch {
+      _ => fail("解析 JSON 失败")
+    },
+  ) catch {
+    _ => fail("解析网关配置失败")
+  }
+  assert_eq(@web-console.pick_default_model(alias), ("p2", "m3"))
+  let dead = @llm-gateway.parse_gateway_config(
+    @json.parse(
+      (
+        #|{
+        #|  "llm": {
+        #|    "providers": [
+        #|      {"name": "p1", "base_url": "http://127.0.0.1:1/v1", "key_ref": "k1", "models": ["m1"]}
+        #|    ],
+        #|    "models": {
+        #|      "default": [{"provider": "p1", "model": "gone"}]
+        #|    }
+        #|  }
+        #|}
+      ),
+    ) catch {
+      _ => fail("解析 JSON 失败")
+    },
+  ) catch {
+    _ => fail("解析网关配置失败")
+  }
+  assert_eq(@web-console.pick_default_model(dead), ("p1", "m1"))
+}
+
+///|
 async test "温度 /temperature：数值边界、NaN/Inf、reset 与请求透传" {
   let (app, dir) = gateway_app("temp")
   let ctx = make_ctx(app)

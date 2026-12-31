@@ -52,6 +52,7 @@ pub(all) suberror AgentError {
 pub(all) suberror AgentLoopError {
   AgentLoopError(message~ : String)
 }
+pub fn AgentLoopError::message(Self) -> String
 
 pub(all) suberror ApprovalError {
   ApprovalError(message~ : String)

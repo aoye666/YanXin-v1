@@ -1259,10 +1259,24 @@ pub async fn run_channels(app : ConsoleApp) -> Unit {
 }
 
 ///|
-/// 挑一条能用的上游 + 模型：第一个有模型的 provider 的第一项。
+/// 挑一条能用的上游 + 模型：优先 `models.default` 别名里第一个真实存在的
+/// 候选（`provider` 与 `model` 都在配置中）；没有可用别名时回退到第一个
+/// 有模型的 provider 的第一项。
 pub fn pick_default_model(
   config : @llm-gateway.GatewayConfig,
 ) -> (String, String) {
+  for entry in config.aliases {
+    if entry.alias_name == "default" {
+      for candidate in entry.candidates {
+        let (provider_name, model_name) = candidate
+        for item in config.providers {
+          if item.name == provider_name && item.models.contains(model_name) {
+            return (provider_name, model_name)
+          }
+        }
+      }
+    }
+  }
   for item in config.providers {
     if item.models.length() > 0 {
       return (item.name, item.models[0])

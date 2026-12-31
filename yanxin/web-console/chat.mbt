@@ -201,6 +201,9 @@ pub async fn send_message(
     memory~,
     audit=Some(audit),
   ) catch {
+    @agent-engine.AgentLoopError(message~) => raise chat_error(
+      "agent_loop_failed：" + message,
+    )
     _ => raise chat_error("agent_loop_failed")
   }
   let reply = replied
@@ -406,6 +409,9 @@ pub async fn stream_message(
     memory~,
     audit=Some(audit),
   ) catch {
+    @agent-engine.AgentLoopError(message~) => raise chat_error(
+      "agent_loop_failed：" + message,
+    )
     _ => raise chat_error("agent_loop_failed")
   }
   publish_chat_event(
