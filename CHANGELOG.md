@@ -1,5 +1,15 @@
 # 更新日志
 
+## 2026-12-31
+
+### `8c9a40e` — 循环轮数上限 120、默认模型走 default 别名
+
+- `agent-engine/loop.mbt`：`LoopConfig::new` 的 `max_turns` 默认从 8 提到 120；多轮工具任务（拉网页、装 skill）不再 8 轮耗尽后被对话层折成 `agent_loop_failed`。新增 `AgentLoopError::message`。
+- `web-console/chat.mbt`：`send_message` / `stream_message` 捕获 `AgentLoopError` 时把原因拼进错误（`agent_loop_failed：…`），不再只剩统一的 `agent_loop_failed` 错误码。
+- `web-console/channels.mbt`：`pick_default_model` 优先 `models.default` 别名里第一个真实存在的候选（provider + model 都在配置），否则回退到第一个上游的第一个模型；`/status`、`/models` 与渠道默认模型都跟 default 别名一致。
+- 测试：`observe_test.mbt` 断言默认最大轮数为 120；`commands_test.mbt` 新增 `pick_default_model` 别名优先与失效回退用例。`moon check` 0 errors；`moon test yanxin/agent-engine --release` 54/54；`moon test yanxin/web-console --release` 103/103（全包偶发失败与 `server_test` 卡住是已知旧现象，重跑通过）。
+- 部署：试验机重建（`moon build --target native --release`）后新目录 `/opt/yanxin-v1/8c9a40e`，切 `current` 并重启 `yanxin-v1`；验证 `/api/chat/send` 默认模型调用为 `aoye/shusheng/deepseek-v4.1-flash-1214`（`llm_usage` ok）、QQ 渠道 READY。未推远端（用户要求先不推），分支 `fix/agent-loop-turns-and-default-model`。
+
 ## 2026-12-30
 
 ### `d86a908` — QQ 回复 token 过期自动刷新
