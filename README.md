@@ -9,7 +9,7 @@
 
 - **模型网关**：多 Provider 路由、真实流式输出、限流与重试、token 用量统计、embedding；密钥只走环境变量或密钥库，不落配置文件。
 - **Agent 与记忆**：会话/任务/上下文管理、策略与审批、单事务落库；SQLite 记忆引擎支持 FTS5 与向量召回、场景可见性、写回与 Markdown 导入，后端可插拔。
-- **工具与插件**：内置工具统一执行入口（审计 + 超时）、MCP 客户端、PTY 终端；插件以 sidecar 进程运行，经 JSON-RPC 与宿主通信，受 manifest 权限约束。
+- **工具与插件**：内置工具统一执行入口（审计 + 超时）、MCP 客户端、PTY 终端；单次对话的工具循环最多 120 轮；插件以 sidecar 进程运行，经 JSON-RPC 与宿主通信，受 manifest 权限约束。
 - **调度与渠道**：cron / 间隔 / 一次性任务，支持月末、闰年与跨年边界；渠道网关适配 Milky、QQ 官方与 OneBot 11（QQ 官方长连接回复遇 401 自动刷新 access token 重试）。
 - **Web 控制台**：REST API、SSE 事件流、WebSocket 终端、PBKDF2 认证、初始化向导、配置与审计。
 - **发行与运维**：CLI（`version` / `init` / `doctor` / `console`）、systemd 单元、Docker 配置、打包与校验脚本。
@@ -120,6 +120,7 @@ $BIN console --data-dir /tmp/yanxin-demo --port 8787
 
 `moon check` 0 errors，CI 全量 `moon test --release` **578/578 通过**（2026-12-30）；小内存机器的逐包串行测试方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 与 13 份 SPEC 的对齐仍在推进，尚未完成的能力与真机验证项见 [SPEC-GAPS-20261222.md](开发说明/SPEC-GAPS-20261222.md)。
+本次合并（2026-12-31）验证：`moon check` 0 errors；`moon test yanxin/agent-engine --release` 54/54；`moon test yanxin/web-console --release` 103/103；默认模型按 `models.default` 别名解析。
 
 ## 许可
 
