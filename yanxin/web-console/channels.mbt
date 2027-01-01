@@ -212,6 +212,20 @@ struct QqLink {
 }
 
 ///|
+/// 连接级共享的 token 盒子：QQ access token 有效期约 2 小时，而 WebSocket
+/// 连接可以活得更久（心跳不校验 token）；REST 回复遇到 401 时刷新并写回，
+/// 后续事件直接用新 token，不用等断线重连。
+pub struct QqTokenBox {
+  /// 包内可读写；包外只能通过 `QqTokenBox::new` 构造。
+  mut value : String
+}
+
+///|
+pub fn QqTokenBox::new(value : String) -> QqTokenBox {
+  { value }
+}
+
+///|
 /// 心跳协程：按网关下发的间隔发 `op 1`（实测 41250ms，别硬编码 30s）。
 async fn qq_heartbeat(link : QqLink) -> Unit {
   for ;; {
@@ -237,10 +251,11 @@ async fn qq_heartbeat(link : QqLink) -> Unit {
 /// 群 `POST /v2/groups/{group_openid}/messages`（两者都必须带 msg_id）。
 ///
 /// 路径与请求体由 `channel-gateway` 的动作编码生成，不在控制台里重复协议细节。
+/// `Authorization` 过期（HTTP 401）时刷新 token 重试一次并写回盒子。
 async fn qq_send_passive(
   app : ConsoleApp,
   credentials : QqCredentials,
-  token : String,
+  tokens : QqTokenBox,
   scene : @channel-gateway.MessageScene,
   target_id : String,
   msg_id : String,
@@ -281,26 +296,70 @@ async fn qq_send_passive(
     _ => return false
   }
   let url = @channel-gateway.qqofficial_api_base(credentials.environment) + path
+  let outcome = qq_post_reply(url, body, tokens.value)
+  match outcome {
+    CallFailed(message) => {
+      if message.contains("401") || message.contains("AccessToken") {
+        // token 过期：重新取一次，成功就写回盒子并重试；失败才认输。
+        match qq_fetch_token(credentials) {
+          Some(fresh) => {
+            tokens.value = fresh
+            match qq_post_reply(url, body, fresh) {
+              CallOk(_) => true
+              CallFailed(retry_message) => {
+                append_log(
+                  app.data_dir,
+                  "warn",
+                  "channel",
+                  "QQ 回复失败（刷新 token 后重试仍失败）：\{retry_message}",
+                ) catch {
+                  _ => ()
+                }
+                false
+              }
+            }
+          }
+          None => {
+            append_log(
+              app.data_dir,
+              "warn",
+              "channel",
+              "QQ 回复失败：token 过期且刷新失败：\{message}",
+            ) catch {
+              _ => ()
+            }
+            false
+          }
+        }
+      } else {
+        append_log(
+          app.data_dir,
+          "warn",
+          "channel",
+          "QQ 回复失败：\{message}",
+        ) catch {
+          _ => ()
+        }
+        false
+      }
+    }
+    CallOk(_) => true
+  }
+}
+
+///|
+/// 发一次被动回复 POST（token 由调用方决定，便于 401 重试）。
+async fn qq_post_reply(
+  url : String,
+  body : String,
+  token : String,
+) -> HttpCall noraise {
   let headers : Map[String, String] = Map([
     ("Authorization", "QQBot " + token),
     ("content-type", "application/json"),
   ])
-  let outcome = http_call(@http.RequestMethod::Post, url, headers, body, 30_000) catch {
+  http_call(@http.RequestMethod::Post, url, headers, body, 30_000) catch {
     _ => HttpCall::CallFailed("请求失败")
-  }
-  match outcome {
-    CallFailed(message) => {
-      append_log(
-        app.data_dir,
-        "warn",
-        "channel",
-        "QQ 回复失败：\{message}",
-      ) catch {
-        _ => ()
-      }
-      false
-    }
-    CallOk(_) => true
   }
 }
 
@@ -343,6 +402,7 @@ pub async fn run_qq_official_account(
         continue
       }
     }
+    let tokens : QqTokenBox = { value: token }
     let gateway = match qq_fetch_gateway(credentials, token) {
       Some(value) => value
       None => {
@@ -393,7 +453,7 @@ pub async fn run_qq_official_account(
     // 读循环与心跳并发；读循环结束（断线）时整组退出，心跳随之取消。
     @async.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => qq_heartbeat(link) catch { _ => () })
-      qq_read_loop(app, account, credentials, token, link) catch {
+      qq_read_loop(app, account, credentials, tokens, link) catch {
         _ => ()
       }
     })
@@ -409,7 +469,7 @@ async fn qq_read_loop(
   app : ConsoleApp,
   account : @channel-gateway.ChannelAccount,
   credentials : QqCredentials,
-  token : String,
+  tokens : QqTokenBox,
   link : QqLink,
 ) -> Unit {
   for ;; {
@@ -435,13 +495,13 @@ async fn qq_read_loop(
       let payload = match link.seq {
         Some(seq) if link.session_id != "" =>
           @channel-gateway.qqofficial_resume_payload(
-            "QQBot " + token,
+            "QQBot " + tokens.value,
             link.session_id,
             seq,
           )
         _ =>
           @channel-gateway.qqofficial_identify_payload(
-            "QQBot " + token,
+            "QQBot " + tokens.value,
             @channel-gateway.QQ_OFFICIAL_INTENTS,
           )
       }
@@ -467,7 +527,7 @@ async fn qq_read_loop(
       if kind == "RESUMED" {
         continue
       }
-      qq_handle_dispatch(app, account, credentials, token, text) catch {
+      qq_handle_dispatch(app, account, credentials, tokens, text) catch {
         _ => ()
       }
       continue
@@ -617,7 +677,7 @@ pub async fn qq_handle_dispatch(
   app : ConsoleApp,
   account : @channel-gateway.ChannelAccount,
   credentials : QqCredentials,
-  token : String,
+  tokens : QqTokenBox,
   text : String,
 ) -> Unit {
   let event = match @channel-gateway.qqofficial_parse_event(text, account.id) {
@@ -685,7 +745,7 @@ pub async fn qq_handle_dispatch(
     let _sent = qq_send_passive(
       app,
       credentials,
-      token,
+      tokens,
       scene,
       target,
       event.id(),
@@ -709,7 +769,7 @@ pub async fn qq_handle_dispatch(
     approval=effective_approval_mode(ctx),
   )
   ignore(
-    qq_send_passive(app, credentials, token, scene, target, event.id(), reply),
+    qq_send_passive(app, credentials, tokens, scene, target, event.id(), reply),
   )
 }
 
@@ -1199,10 +1259,24 @@ pub async fn run_channels(app : ConsoleApp) -> Unit {
 }
 
 ///|
-/// 挑一条能用的上游 + 模型：第一个有模型的 provider 的第一项。
+/// 挑一条能用的上游 + 模型：优先 `models.default` 别名里第一个真实存在的
+/// 候选（`provider` 与 `model` 都在配置中）；没有可用别名时回退到第一个
+/// 有模型的 provider 的第一项。
 pub fn pick_default_model(
   config : @llm-gateway.GatewayConfig,
 ) -> (String, String) {
+  for entry in config.aliases {
+    if entry.alias_name == "default" {
+      for candidate in entry.candidates {
+        let (provider_name, model_name) = candidate
+        for item in config.providers {
+          if item.name == provider_name && item.models.contains(model_name) {
+            return (provider_name, model_name)
+          }
+        }
+      }
+    }
+  }
   for item in config.providers {
     if item.models.length() > 0 {
       return (item.name, item.models[0])

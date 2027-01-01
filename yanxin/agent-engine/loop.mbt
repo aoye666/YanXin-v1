@@ -10,6 +10,14 @@ fn loop_error(message : String) -> AgentLoopError {
 }
 
 ///|
+/// 错误文案（供上层把失败原因透给用户 / 日志）。
+pub fn AgentLoopError::message(self : AgentLoopError) -> String {
+  match self {
+    AgentLoopError(message~) => message
+  }
+}
+
+///|
 /// 工具执行器：输入参数（JSON），返回结果（JSON）。
 /// 用 async 是为了让 MCP（子进程 / HTTP）与 A2A（远程 Agent）这类需要网络或
 /// 进程 IO 的工具能直接注册进来；纯计算工具写普通闭包即可，调用处无差别。
@@ -72,7 +80,8 @@ pub fn LoopConfig::new(model_alias : String) -> LoopConfig {
   {
     model_alias,
     budget_tokens: 8192,
-    max_turns: 8,
+    // 多轮工具任务（查网页、装 skill）8 轮很容易耗尽；给到 120 轮。
+    max_turns: 120,
     provider_name: "",
     model_name: "",
     tool_result_max_tokens: 4096,
